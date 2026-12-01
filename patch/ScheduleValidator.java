@@ -1,6 +1,10 @@
 package ru.schoolwidget;
 
 import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 
@@ -34,6 +38,7 @@ public final class ScheduleValidator {
         if (raw == null || raw.trim().isEmpty()) return "Добавь хотя бы один урок.";
         String[] lines = raw.split("\\r?\\n");
         Set<String> seen = new HashSet<>();
+        Map<String, List<int[]>> intervals = new HashMap<>();
         int count = 0;
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
@@ -49,6 +54,17 @@ public final class ScheduleValidator {
             if (p[3].trim().isEmpty()) return "Строка " + (i + 1) + ": не указан предмет.";
             String key = day + "|" + start;
             if (!seen.add(key)) return "Строка " + (i + 1) + ": для этого дня уже есть урок с таким временем начала.";
+            List<int[]> dayIntervals = intervals.get(day);
+            if (dayIntervals == null) {
+                dayIntervals = new ArrayList<>();
+                intervals.put(day, dayIntervals);
+            }
+            for (int[] interval : dayIntervals) {
+                if (start < interval[1] && end > interval[0]) {
+                    return "Строка " + (i + 1) + ": время урока пересекается с другим уроком этого дня.";
+                }
+            }
+            dayIntervals.add(new int[]{start, end});
             count++;
         }
         return count == 0 ? "Добавь хотя бы один урок." : null;
