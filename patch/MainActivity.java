@@ -189,6 +189,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if(requestId==ocrRequestId && !isFinishing()) {
                         ocrStatus.setText(getString(R.string.ocr_error,e.getMessage()));
+                        updateDateButton();
                         if(dateButton!=null) dateButton.setEnabled(true);
                     }
                 });
