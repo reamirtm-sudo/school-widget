@@ -5,7 +5,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity
-            android:name=".MainActivity"
+            android:name="ru.schoolwidget.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -18,7 +18,7 @@
             </intent-filter>
         </activity>
         <receiver
-            android:name=".ScheduleWidgetProvider"
+            android:name="ru.schoolwidget.ScheduleWidgetProvider"
             android:exported="true"
             android:label="Расписание уроков">
             <intent-filter>
