@@ -312,7 +312,7 @@ public class MainActivity extends Activity {
         boolean explicitYear=yearText!=null;
         int firstYear=explicitYear ? Integer.parseInt(yearText) : today.get(Calendar.YEAR);
         if(explicitYear && yearText.length()==2) firstYear+=2000;
-        int lastYear=explicitYear ? firstYear : firstYear+2;
+        int lastYear=explicitYear ? firstYear : firstYear+1;
         for(int year=firstYear;year<=lastYear;year++) {
             Calendar candidate=(Calendar)today.clone();
             candidate.clear();
@@ -323,7 +323,11 @@ public class MainActivity extends Activity {
                 if(explicitYear) return null;
                 continue;
             }
-            if(!explicitYear && candidate.before(today)) continue;
+            if(!explicitYear) {
+                if(candidate.before(today)) continue;
+                long days=(candidate.getTimeInMillis()-today.getTimeInMillis())/86400000L;
+                if(days>366) continue;
+            }
             return isoDate(candidate);
         }
         return null;
