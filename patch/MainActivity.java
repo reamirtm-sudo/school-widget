@@ -458,8 +458,9 @@ public class MainActivity extends Activity {
                 crop.recycle();
                 cellOcr.setImage(scaled);
                 String recognized=cellOcr.getUTF8Text();
+                int confidence=cellOcr.meanConfidence();
                 scaled.recycle();
-                if(recognized==null) continue;
+                if(recognized==null || confidence<35) continue;
                 String raw=recognized.replaceAll("[|\\[\\](){},;_~!?]", " ").replaceAll("\\s+"," ").trim();
                 if(raw.isEmpty() || raw.matches("[-—–. ]+")) continue;
 
