@@ -252,7 +252,7 @@ public class MainActivity extends Activity {
             ocrStatus.setText(needsCorrection
                     ? "Найден столбец 9А · "+dateLabel+". Исправь день и пустое время, затем сохрани."
                     : "Найден столбец 9А · "+dateLabel+". Сверь время со своей сменой и проверь предметы.");
-            ocrResult.setText(getString(R.string.ocr_recognized_title)+"\n"+String.join("\n",selected));
+            ocrResult.setText(getString(R.string.ocr_result_format,getString(R.string.ocr_recognized_title),String.join("\n",selected)));
             editor.setText(String.join("\n",selected));
         }
     }
