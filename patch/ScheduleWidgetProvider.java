@@ -179,11 +179,11 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.countdown, countdown);
 
             if (nextLesson == null) {
-                v.setTextViewText(R.id.more, "СЛЕДУЮЩИЙ\nЭто последний урок");
+                v.setTextViewText(R.id.more, "БОЛЬШЕ УРОКОВ\nНЕТ");
             } else {
                 String room = nextLesson.room.isEmpty() || "-".equals(nextLesson.room)
                         ? "" : "\nкаб. " + nextLesson.room;
-                v.setTextViewText(R.id.more, "СЛЕДУЮЩИЙ УРОК\n"
+                v.setTextViewText(R.id.more, (active != null ? "СЛЕДУЮЩИЙ УРОК\n" : "ПОСЛЕ НЕГО\n")
                         + nextLesson.subject + "\n" + nextLesson.start + " – " + nextLesson.end + room);
             }
         }
