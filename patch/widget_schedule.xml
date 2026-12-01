@@ -9,7 +9,7 @@
         android:layout_weight="1.2" android:orientation="vertical" android:gravity="center_vertical"
         android:paddingStart="11dp" android:paddingEnd="7dp">
         <TextView android:id="@+id/next_label" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/widget_next_lesson" android:textColor="#FF00DCEB" android:textStyle="bold"
+            android:text="@string/widget_next_lesson" android:textColor="#FFFF3045" android:textStyle="bold"
             android:textSize="11sp" android:letterSpacing="0.05"/>
         <TextView android:id="@+id/subject" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="7dp" android:text="@string/widget_sample_subject" android:textColor="#FFFFFFFF"
@@ -19,14 +19,14 @@
             android:maxLines="1" android:ellipsize="end"/>
         <ProgressBar android:id="@+id/lesson_progress" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="6dp"
-            android:max="100" android:progress="0" android:progressTint="#FF9DECE3"
+            android:max="100" android:progress="0" android:progressTint="#FFFF5264"
             android:progressBackgroundTint="#FF292D33" android:visibility="gone"/>
         <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="7dp" android:text="@string/widget_sample_time" android:textColor="#FFFFFFFF"
             android:textStyle="bold" android:textSize="20sp" android:maxLines="1" android:ellipsize="end"
             android:includeFontPadding="false"/>
         <TextView android:id="@+id/countdown" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="5dp" android:text="До начала: 10 мин" android:textColor="#FF9DECE3"
+            android:layout_marginTop="5dp" android:text="До начала: 10 мин" android:textColor="#FFFF5264"
             android:textStyle="bold" android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/date_label" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="3dp" android:text="@string/widget_sample_date" android:textColor="#FFB7C7D8"
