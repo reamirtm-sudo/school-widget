@@ -4,6 +4,7 @@
     android:minResizeWidth="240dp"
     android:minResizeHeight="140dp"
     android:initialLayout="@layout/widget_schedule"
+    android:previewLayout="@layout/widget_schedule"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="1800000"
