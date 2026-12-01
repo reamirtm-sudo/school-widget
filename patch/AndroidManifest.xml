@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="true"
-        android:label="Расписание"
+        android:label="Расписание 9А"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity
@@ -20,7 +20,7 @@
         <receiver
             android:name="ru.schoolwidget.ScheduleWidgetProvider"
             android:exported="true"
-            android:label="Расписание уроков">
+            android:label="Виджет 9А">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>
