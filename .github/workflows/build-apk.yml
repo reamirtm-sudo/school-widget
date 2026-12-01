@@ -62,7 +62,11 @@ jobs:
         run: gradle -p "$PROJECT_DIR" testDebugUnitTest
 
       - name: Run Android lint
-        run: gradle -p "$PROJECT_DIR" lintDebug
+        run: |
+          gradle -p "$PROJECT_DIR" lintDebug || {
+            cat "$PROJECT_DIR/app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt" || true
+            exit 1
+          }
 
       - name: Build APK
         run: gradle -p "$PROJECT_DIR" assembleDebug
