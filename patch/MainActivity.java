@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
     private void buildScreen() {
         getWindow().getDecorView().setBackgroundColor(Color.rgb(245,246,248));
         ScrollView scroll=new ScrollView(this);
-        LinearLayout page=new LinearLayout(this); page.setOrientation(1);
+        LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20),dp(24),dp(20),dp(20)); scroll.addView(page);
         TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
         title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,1); page.addView(title);
