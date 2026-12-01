@@ -21,11 +21,7 @@ public final class ScheduleDateUtils {
             while(words.find()) {
                 int month=-1;
                 for(int i=0;i<months.length;i++) if(months[i].equals(words.group(2))) {month=i;break;}
-                if(month>=0) {
-                    String result=resolveDate(Integer.parseInt(words.group(1)),month,words.group(3),day,today);
-                    if(result!=null) return result;
-                    if(words.group(3)!=null) return null;
-                }
+                if(month>=0) return resolveDate(Integer.parseInt(words.group(1)),month,words.group(3),day,today);
             }
             Matcher iso=Pattern.compile("(?<!\\d)(\\d{4})-(\\d{1,2})-(\\d{1,2})(?!\\d)").matcher(lower);
             if(iso.find()) return resolveDate(Integer.parseInt(iso.group(3)),Integer.parseInt(iso.group(2))-1,iso.group(1),day,today);
@@ -33,11 +29,7 @@ public final class ScheduleDateUtils {
             while(numeric.find()) {
                 int dateDay=Integer.parseInt(numeric.group(1));
                 int month=Integer.parseInt(numeric.group(2))-1;
-                if(month>=0 && month<12) {
-                    String result=resolveDate(dateDay,month,numeric.group(3),day,today);
-                    if(result!=null) return result;
-                    if(numeric.group(3)!=null) return null;
-                }
+                if(month>=0 && month<12) return resolveDate(dateDay,month,numeric.group(3),day,today);
             }
         }
         if(day==null) return null;
