@@ -4,8 +4,7 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:gravity="center_vertical"
     android:padding="13dp" android:background="@drawable/widget_bg">
-    <View android:id="@+id/subject_accent" android:layout_width="4dp"
-        android:layout_height="match_parent" android:background="@drawable/widget_accent"/>
+    <TextView android:id="@+id/subject_accent" android:layout_width="4dp" android:layout_height="match_parent" android:background="@drawable/widget_accent" android:text="" android:importantForAccessibility="no"/>
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
         android:layout_weight="1.2" android:orientation="vertical" android:gravity="center_vertical"
         android:paddingStart="11dp" android:paddingEnd="7dp">
