@@ -1,5 +1,6 @@
 package ru.schoolwidget;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.DatePickerDialog;
 import android.appwidget.AppWidgetManager;
@@ -14,6 +15,8 @@ import android.graphics.Rect;
 import androidx.exifinterface.media.ExifInterface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.content.pm.PackageManager;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
@@ -51,6 +54,7 @@ public class MainActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private Future<?> ocrTask;
     private int ocrRequestId=0;
+    private static final int REQUEST_POST_NOTIFICATIONS=7312;
 
     private static class Word {
         String text; Rect box;
@@ -634,8 +638,25 @@ public class MainActivity extends Activity {
         }
         AppWidgetManager manager=AppWidgetManager.getInstance(this);
         int[] ids=manager.getAppWidgetIds(new ComponentName(this,ScheduleWidgetProvider.class));
-        for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager));
+        for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager,id));
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},REQUEST_POST_NOTIFICATIONS);
+        } else {
+            ScheduleWidgetProvider.scheduleNotifications(this,value,scheduleDate);
+        }
         Toast.makeText(this,"Расписание на "+formatDateForUi(scheduleDate)+" сохранено",Toast.LENGTH_SHORT).show();
+    }
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==REQUEST_POST_NOTIFICATIONS) {
+            if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) {
+                android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+                ScheduleWidgetProvider.scheduleNotifications(this,prefs.getString(KEY,""),prefs.getString(KEY_DATE,null));
+                Toast.makeText(this,"Напоминания за 5 минут включены",Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this,"Без разрешения Android уведомления показываться не будут",Toast.LENGTH_LONG).show();
+            }
+        }
     }
     @Override protected void onDestroy() { ocrRequestId++; worker.shutdownNow(); super.onDestroy(); }
     private int dp(int value) { return (int)(value*getResources().getDisplayMetrics().density+0.5f); }
