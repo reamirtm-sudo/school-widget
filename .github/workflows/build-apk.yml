@@ -43,6 +43,7 @@ jobs:
           cp patch/MainActivity.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/MainActivity.java"
           cp patch/app-build.gradle "$PROJECT_DIR/app/build.gradle"
           cp patch/AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          cp patch/settings.gradle "$PROJECT_DIR/settings.gradle"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build APK
