@@ -33,7 +33,7 @@ public final class ScheduleDateUtils {
                 if(numeric.group(3)==null) {
                     int from=Math.max(0,numeric.start()-24);
                     String prefix=lower.substring(from,numeric.start());
-                    if(!Pattern.compile("(?iu)(дата|на|от|расписание)\\s*$").matcher(prefix).find()) continue;
+                    if(!Pattern.compile("(?iu)(дата|на|от|расписание)(?:\\s*[:№-]?\\s*)$").matcher(prefix).find()) continue;
                 }
                 return resolveDate(dateDay,month,numeric.group(3),day,today);
             }
