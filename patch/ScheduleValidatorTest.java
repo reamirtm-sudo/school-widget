@@ -30,4 +30,14 @@ public class ScheduleValidatorTest {
     public void rejectsDuplicateLessonStartTimes() {
         assertTrue(ScheduleValidator.validate("Ср|08:00|08:40|Физика|21\nСр|08:00|08:40|Алгебра|10").contains("уже есть урок"));
     }
+
+    @Test
+    public void rejectsOverlappingLessons() {
+        assertTrue(ScheduleValidator.validate("Ср|08:00|08:40|Физика|21\nСр|08:30|09:10|Алгебра|10").contains("пересекается"));
+    }
+
+    @Test
+    public void acceptsLessonsThatTouchAtTheBell() {
+        assertNull(ScheduleValidator.validate("Ср|08:00|08:40|Физика|21\nСр|08:40|09:10|Алгебра|10"));
+    }
 }
