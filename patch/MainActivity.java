@@ -34,9 +34,10 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final String PREFS="schedule_prefs", KEY="schedule";
-    private static final String SAMPLE="Ср|08:50|09:30|Английский язык|25\nСр|09:45|10:25|География|23\nСр|10:40|11:20|Литература|26\nСр|11:35|12:15|Биология|12\nСр|12:25|13:05|Алгебра|10";
     private static final String[] START={"","08:00","08:50","09:45","10:40","11:35","12:25"};
     private static final String[] END={"","08:40","09:30","10:25","11:20","12:15","13:05"};
+    private static final String[] MON_START={"","08:35","09:25","10:15","11:05","11:55","12:40","13:30","14:25","15:20","16:05","16:50","17:35"};
+    private static final String[] MON_END={"","09:15","10:05","10:55","11:45","12:35","13:20","14:10","15:05","16:00","16:45","17:30","18:15"};
     private EditText editor;
     private TextView ocrResult, ocrStatus;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -66,7 +67,7 @@ public class MainActivity extends Activity {
         TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
         title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,1); page.addView(title);
         TextView help=new TextView(this);
-        help.setText("Отправь фотографию расписания через «Поделиться» → «Расписание». Приложение распознаёт русский текст и попробует найти столбец 9А. Перед сохранением проверь результат.");
+        help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь день, предметы, время и кабинеты. Новое расписание заменит только выбранный день, остальные дни сохранятся.");
         help.setTextSize(15); help.setTextColor(Color.DKGRAY); help.setPadding(0,dp(12),0,dp(12)); page.addView(help);
         ocrStatus=new TextView(this); ocrStatus.setText("Ожидаю фотографию расписания…");
         ocrStatus.setTextColor(Color.rgb(190,95,20)); page.addView(ocrStatus);
@@ -81,7 +82,7 @@ public class MainActivity extends Activity {
         format.setTextSize(13); format.setTextColor(Color.DKGRAY); page.addView(format);
         editor=new EditText(this); editor.setGravity(Gravity.TOP|Gravity.START); editor.setMinLines(8);
         editor.setTextSize(14); editor.setPadding(dp(12),dp(12),dp(12),dp(12)); editor.setBackgroundColor(Color.WHITE);
-        editor.setText(getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,SAMPLE));
+        editor.setText(getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,""));
         LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,-2); ep.topMargin=dp(8); page.addView(editor,ep);
         Button save=new Button(this); save.setText("Сохранить расписание"); page.addView(save);
         save.setOnClickListener(v -> saveSchedule());
@@ -166,7 +167,8 @@ public class MainActivity extends Activity {
         Collections.sort(lines,Comparator.comparingDouble(l->l.y));
         return lines;
     }
-    private String norm(String s){return s.toUpperCase(new Locale("ru")).replace('А','A').replace('Б','B').replace('В','B').replace('Г','G').replaceAll("[^0-9A-Z]","");}
+    private String norm(String s){return s.toUpperCase(new Locale("ru")).replace('А','A').replace('Б','B').replace('В','B').replace('Г','G').replaceAll("[^0-9A-ZА-Я]","");}
+    private boolean isNineToken(String value){return "9".equals(value) || "И".equals(value) || "I".equals(value) || "З".equals(value);}
     private String detectDay(String text) {
         if(text==null) return null;
         String s=text.toLowerCase(new Locale("ru"));
@@ -241,7 +243,10 @@ public class MainActivity extends Activity {
         if(s.contains("геометр")) return "Геометрия";
         if(s.equals("изо")) return "ИЗО";
         if(s.contains("сочинен")) return "Сочинение";
-        return null;
+        String cleaned=raw.replaceAll("\\d{1,2}(?:/\\d{1,2})?$","").trim();
+        cleaned=cleaned.replaceAll("[^\\p{L} .-]","").replaceAll("\\s+"," ").trim();
+        if(cleaned.replaceAll("[^\\p{L}]","").length()<2) return null;
+        return cleaned.substring(0,1).toUpperCase(new Locale("ru"))+cleaned.substring(1);
     }
 
     private List<String> extract9A(Bitmap bitmap,List<Word> words,File dataDir,String day) throws Exception {
@@ -253,10 +258,10 @@ public class MainActivity extends Activity {
             for(int i=0;i<line.words.size();i++) {
                 Word w=line.words.get(i);
                 String n=norm(w.text);
-                if(n.equals("9A")) {
+                if(n.equals("9A") || n.equals("ИА") || n.equals("IA")) {
                     header=line; target=w; break;
                 }
-                if(n.equals("9") && i+1<line.words.size() && norm(line.words.get(i+1).text).equals("A")) {
+                if(isNineToken(n) && i+1<line.words.size() && norm(line.words.get(i+1).text).equals("A")) {
                     Word next=line.words.get(i+1);
                     Rect combined=new Rect(w.box);
                     combined.union(next.box);
@@ -270,7 +275,7 @@ public class MainActivity extends Activity {
             List<Word> allWords=new ArrayList<>();
             for(OLine line:lines) allWords.addAll(line.words);
             for(Word digit:allWords) {
-                if(!norm(digit.text).equals("9")) continue;
+                if(!isNineToken(norm(digit.text))) continue;
                 Word nearest=null;
                 float best=Float.MAX_VALUE;
                 for(Word letter:allWords) {
@@ -313,7 +318,12 @@ public class MainActivity extends Activity {
             int rows=Math.min(8,borders.size()-1);
             for(int i=0;i<rows;i++) {
                 int rowNumber=i+1;
-                if(rowNumber>=START.length) continue;
+                String lessonStart=null, lessonEnd=null;
+                if("Пн".equals(day) && rowNumber<MON_START.length) {
+                    lessonStart=MON_START[rowNumber]; lessonEnd=MON_END[rowNumber];
+                } else if(!"Пн".equals(day) && rowNumber<START.length) {
+                    lessonStart=START[rowNumber]; lessonEnd=END[rowNumber];
+                }
                 int y1=borders.get(i), y2=borders.get(i+1);
                 int cropLeft=left+2, cropTop=y1+2;
                 int cropWidth=right-left-4, cropHeight=y2-y1-4;
@@ -337,7 +347,7 @@ public class MainActivity extends Activity {
                 }
                 String subject=normaliseSubject(raw);
                 if(subject==null) continue;
-                output.add(day+"|"+START[rowNumber]+"|"+END[rowNumber]+"|"+subject+"|"+cabinet);
+                output.add(day+"|"+(lessonStart==null?"":lessonStart)+"|"+(lessonEnd==null?"":lessonEnd)+"|"+subject+"|"+cabinet);
             }
         } finally {
             cellOcr.end();
@@ -346,10 +356,17 @@ public class MainActivity extends Activity {
     }
     private void saveSchedule() {
         String value=editor.getText().toString().trim();
-        if(value.isEmpty()) { Toast.makeText(this,"Добавь хотя бы один урок",Toast.LENGTH_SHORT).show(); return; }
-        getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString(KEY,value).apply();
+        String error=ScheduleValidator.validate(value);
+        if(error!=null) { Toast.makeText(this,error,Toast.LENGTH_LONG).show(); return; }
+        android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        String merged=ScheduleValidator.mergeByDay(prefs.getString(KEY,""),value);
+        if(!prefs.edit().putString(KEY,merged).commit()) {
+            Toast.makeText(this,"Не удалось сохранить расписание",Toast.LENGTH_LONG).show(); return;
+        }
+        editor.setText(merged);
         AppWidgetManager manager=AppWidgetManager.getInstance(this);
-        manager.updateAppWidget(new ComponentName(this,ScheduleWidgetProvider.class),ScheduleWidgetProvider.buildViews(this,manager));
+        int[] ids=manager.getAppWidgetIds(new ComponentName(this,ScheduleWidgetProvider.class));
+        for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager));
         Toast.makeText(this,"Расписание сохранено",Toast.LENGTH_SHORT).show();
     }
     @Override protected void onDestroy() { worker.shutdown(); super.onDestroy(); }
