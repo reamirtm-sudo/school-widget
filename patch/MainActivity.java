@@ -19,7 +19,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.googlecode.tesseract.android.TessBaseAPI;
 import com.googlecode.tesseract.android.ResultIterator;
-import com.googlecode.tesseract.android.PageIteratorLevel;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -111,13 +110,13 @@ public class MainActivity extends Activity {
                 if(it!=null){
                     it.begin();
                     do {
-                        String word=it.getUTF8Text(PageIteratorLevel.RIL_WORD);
+                        String word=it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD);
                         Rect box=it.getBoundingRect(PageIteratorLevel.RIL_WORD);
                         if(word!=null && box!=null) words.add(new Word(word.trim(),new Rect(box)));
                     } while(it.next(PageIteratorLevel.RIL_WORD));
                     it.delete();
                 }
-                tess.recycle(); bitmap.recycle();
+                tess.end(); bitmap.recycle();
                 List<String> selected=extract9A(words);
                 runOnUiThread(() -> showResult(all,selected));
             } catch(Exception e) {
@@ -152,7 +151,7 @@ public class MainActivity extends Activity {
                 if(w.y()-l.y>35) break;
             }
             if(found==null){found=new OLine();found.y=w.y();lines.add(found);}
-            found.words.add(w); found.y=found.words.stream().mapToDouble(Word::y).average().orElse(found.y);
+            found.words.add(w); found.y=(float)found.words.stream().mapToDouble(Word::y).average().orElse(found.y);
         }
         for(OLine l:lines) Collections.sort(l.words,Comparator.comparingDouble(Word::x));
         Collections.sort(lines,Comparator.comparingDouble(l->l.y));
