@@ -44,6 +44,8 @@ jobs:
           cp patch/app-build.gradle "$PROJECT_DIR/app/build.gradle"
           cp patch/AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
           cp patch/settings.gradle "$PROJECT_DIR/settings.gradle"
+          mkdir -p "$PROJECT_DIR/app/src/main/assets/tessdata"
+          curl -L --fail --retry 3 "https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata" -o "$PROJECT_DIR/app/src/main/assets/tessdata/rus.traineddata"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build APK
