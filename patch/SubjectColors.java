@@ -2,7 +2,7 @@ package ru.schoolwidget;
 import android.graphics.Color;
 import java.util.Locale;
 final class SubjectColors {
-    private static final int[] PALETTE={Color.rgb(78,161,255),Color.rgb(178,126,255),Color.rgb(255,153,91),Color.rgb(76,190,151),Color.rgb(239,112,137),Color.rgb(224,190,83),Color.rgb(91,190,205),Color.rgb(145,163,190)};
+    private static final int[] PALETTE={0xFF00DCEB,0xFF9B7BFF,0xFFFFA45C,0xFF39C995,0xFFFF6B91,0xFFE7C75B,0xFF48BFD0,0xFF8A9BB8};
     private SubjectColors(){}
     static int forSubject(String subject){
         String s=subject==null?"":subject.toLowerCase(Locale.ROOT).replace('ё','е');
