@@ -10,6 +10,13 @@ public class ScheduleValidatorTest {
     }
 
     @Test
+    public void acceptsFullAndShortWeekdayNames() {
+        assertEquals("Ср", ScheduleValidator.canonicalDay("среда"));
+        assertEquals("Пн", ScheduleValidator.canonicalDay("понедельник"));
+        assertEquals("Пт", ScheduleValidator.canonicalDay("пт"));
+    }
+
+    @Test
     public void rejectsUnknownDayInsteadOfSavingQuestionMark() {
         assertTrue(ScheduleValidator.validate("?|08:00|08:40|Физика|21").contains("укажи день"));
     }
@@ -20,10 +27,7 @@ public class ScheduleValidatorTest {
     }
 
     @Test
-    public void replacesOnlyTheUpdatedDay() {
-        String oldValue = "Вт|08:00|08:40|Физика|21\nСр|08:00|08:40|Химия|12";
-        String newValue = "Ср|08:50|09:30|Алгебра|10";
-        assertEquals("Вт|08:00|08:40|Физика|21\nСр|08:50|09:30|Алгебра|10",
-                ScheduleValidator.mergeByDay(oldValue, newValue));
+    public void rejectsDuplicateLessonStartTimes() {
+        assertTrue(ScheduleValidator.validate("Ср|08:00|08:40|Физика|21\nСр|08:00|08:40|Алгебра|10").contains("уже есть урок"));
     }
 }
