@@ -54,44 +54,5 @@ public final class ScheduleValidator {
         return count == 0 ? "Добавь хотя бы один урок." : null;
     }
 
-    public static String mergeByDay(String existing, String incoming) {
-        Set<String> replacedDays = new HashSet<>();
-        if (incoming != null) {
-            for (String line : incoming.split("\\r?\\n")) {
-                String[] p = line.trim().split("\\|", -1);
-                if (p.length == 5 && validate(line) == null) {
-                    String day = canonicalDay(p[0]);
-                    if (day != null) replacedDays.add(day);
-                }
-            }
-        }
-        StringBuilder out = new StringBuilder();
-        if (existing != null) {
-            for (String line : existing.split("\\r?\\n")) {
-                String trimmed = line.trim();
-                if (trimmed.isEmpty() || validate(trimmed) != null) continue;
-                String[] p = trimmed.split("\\|", -1);
-                String day = canonicalDay(p[0]);
-                if (!replacedDays.contains(day)) append(out, canonicalize(trimmed));
-            }
-        }
-        if (incoming != null) {
-            for (String line : incoming.split("\\r?\\n")) {
-                String trimmed = line.trim();
-                if (!trimmed.isEmpty() && validate(trimmed) == null) append(out, canonicalize(trimmed));
-            }
-        }
-        return out.toString();
-    }
 
-    private static String canonicalize(String line) {
-        String[] p = line.split("\\|", -1);
-        p[0] = canonicalDay(p[0]);
-        return String.join("|", p);
-    }
-
-    private static void append(StringBuilder out, String line) {
-        if (out.length() > 0) out.append("\n");
-        out.append(line);
-    }
 }
