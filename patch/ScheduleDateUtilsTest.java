@@ -51,4 +51,9 @@ public class ScheduleDateUtilsTest {
     public void parsesIsoDate() {
         assertEquals("2026-12-02", ScheduleDateUtils.detectScheduleDate("2026-12-02","Ср",date(2026,12,1)));
     }
+
+    @Test
+    public void doesNotTreatAnUnlabelledDottedTimeAsADate() {
+        assertEquals("2026-12-02", ScheduleDateUtils.detectScheduleDate("Звонки 09.12","Ср",date(2026,12,2)));
+    }
 }
