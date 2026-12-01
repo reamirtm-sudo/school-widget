@@ -39,7 +39,7 @@ public class ScheduleDateUtilsTest {
 
     @Test
     public void doesNotShiftAFutureDateIntoAnotherYearToHideWeekdayMismatch() {
-        assertNull(ScheduleDateUtils.detectScheduleDate("03.12", "Пт", date(2026,12,2)));
+        assertNull(ScheduleDateUtils.detectScheduleDate("на 03.12", "Пт", date(2026,12,2)));
     }
 
     @Test
