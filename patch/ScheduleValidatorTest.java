@@ -40,4 +40,30 @@ public class ScheduleValidatorTest {
     public void acceptsLessonsThatTouchAtTheBell() {
         assertNull(ScheduleValidator.validate("Ср|08:00|08:40|Физика|21\nСр|08:40|09:10|Алгебра|10"));
     }
+
+    @Test
+    public void acceptsAllWeekdayAbbreviations() {
+        assertEquals("Пн", ScheduleValidator.canonicalDay("пн"));
+        assertEquals("Вт", ScheduleValidator.canonicalDay("вт"));
+        assertEquals("Ср", ScheduleValidator.canonicalDay("ср"));
+        assertEquals("Чт", ScheduleValidator.canonicalDay("чт"));
+        assertEquals("Пт", ScheduleValidator.canonicalDay("пт"));
+        assertEquals("Сб", ScheduleValidator.canonicalDay("сб"));
+        assertEquals("Вс", ScheduleValidator.canonicalDay("вс"));
+    }
+
+    @Test
+    public void allowsAnUnspecifiedRoom() {
+        assertNull(ScheduleValidator.validate("Пн|08:00|08:30|Математика|"));
+    }
+
+    @Test
+    public void rejectsMissingSubject() {
+        assertTrue(ScheduleValidator.validate("Пн|08:00|08:30||21").contains("не указан предмет"));
+    }
+
+    @Test
+    public void allowsSameTimeOnDifferentDays() {
+        assertNull(ScheduleValidator.validate("Пн|08:00|08:30|Математика|21\\nВт|08:00|08:40|Физика|22"));
+    }
 }
