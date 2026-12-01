@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Расписание 9А</string>
+    <string name="widget_description">Следующий урок и расписание на выбранную дату</string>
+    <string name="widget_next_lesson">СЛЕДУЮЩИЙ УРОК</string>
+    <string name="widget_sample_subject">Предмет</string>
+    <string name="widget_sample_room">Кабинет</string>
+    <string name="widget_sample_time">08:00 – 08:40</string>
+    <string name="widget_sample_date">Сегодня</string>
+    <string name="widget_sample_more">ДАЛЬШЕ</string>
+    <string name="ocr_error">Ошибка OCR: %1$s</string>
+    <string name="ocr_recognized_title">Распознано для 9А:</string>
+</resources>
