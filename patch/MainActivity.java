@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         brand.setText("SCHOOL WIDGET  /  9А");
         brand.setTextSize(12);
         brand.setLetterSpacing(0.12f);
-        brand.setTextColor(Color.rgb(0,220,232));
+        brand.setTextColor(Color.rgb(255,45,65));
         brand.setTypeface(null,Typeface.BOLD);
         page.addView(brand);
 
@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         dateButton.setAllCaps(false);
         dateButton.setTextSize(14);
         dateButton.setTypeface(null,Typeface.BOLD);
-        dateButton.setTextColor(Color.rgb(0,220,232));
+        dateButton.setTextColor(Color.rgb(255,45,65));
         dateButton.setPadding(dp(16),dp(8),dp(16),dp(8));
         dateButton.setBackground(panel(Color.rgb(14,14,16),Color.rgb(43,48,54)));
         dateButton.setOnClickListener(v -> chooseScheduleDate());
@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         ocrStatus=new TextView(this);
         ocrStatus.setText("Ожидаю фотографию расписания…");
         ocrStatus.setTextSize(13);
-        ocrStatus.setTextColor(Color.rgb(0,220,232));
+        ocrStatus.setTextColor(Color.rgb(255,45,65));
         page.addView(ocrStatus);
 
         ocrResult=new TextView(this);
@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
         save.setTextSize(15);
         save.setTypeface(null,Typeface.BOLD);
         save.setTextColor(Color.BLACK);
-        save.setBackground(panel(Color.rgb(0,220,232),Color.rgb(0,220,232)));
+        save.setBackground(panel(Color.rgb(255,45,65),Color.rgb(255,45,65)));
         LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(-1,dp(54));
         saveParams.topMargin=dp(16);
         page.addView(save,saveParams);
