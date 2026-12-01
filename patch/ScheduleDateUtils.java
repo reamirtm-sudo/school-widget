@@ -29,7 +29,13 @@ public final class ScheduleDateUtils {
             while(numeric.find()) {
                 int dateDay=Integer.parseInt(numeric.group(1));
                 int month=Integer.parseInt(numeric.group(2))-1;
-                if(month>=0 && month<12) return resolveDate(dateDay,month,numeric.group(3),day,today);
+                if(month<0 || month>=12) continue;
+                if(numeric.group(3)==null) {
+                    int from=Math.max(0,numeric.start()-24);
+                    String prefix=lower.substring(from,numeric.start());
+                    if(!Pattern.compile("(?iu)(дата|на|от|расписание)\\s*$").matcher(prefix).find()) continue;
+                }
+                return resolveDate(dateDay,month,numeric.group(3),day,today);
             }
         }
         if(day==null) return null;
