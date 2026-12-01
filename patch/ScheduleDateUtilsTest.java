@@ -41,4 +41,14 @@ public class ScheduleDateUtilsTest {
     public void doesNotShiftAFutureDateIntoAnotherYearToHideWeekdayMismatch() {
         assertNull(ScheduleDateUtils.detectScheduleDate("03.12", "Пт", date(2026,12,2)));
     }
+
+    @Test
+    public void skipsTimeLikeNumbersBeforeTheActualDate() {
+        assertEquals("2026-12-02", ScheduleDateUtils.detectScheduleDate("Звонки 08.00, дата 02.12.2026","Ср",date(2026,12,1)));
+    }
+
+    @Test
+    public void parsesIsoDate() {
+        assertEquals("2026-12-02", ScheduleDateUtils.detectScheduleDate("2026-12-02","Ср",date(2026,12,1)));
+    }
 }
