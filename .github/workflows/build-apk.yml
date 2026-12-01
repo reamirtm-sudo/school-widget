@@ -1,5 +1,9 @@
 name: Build School Widget APK
 
+concurrency:
+  group: school-widget-apk
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
@@ -24,6 +28,12 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: school-widget-debug-keystore-v1
 
       - name: Install Android SDK packages
         run: |
