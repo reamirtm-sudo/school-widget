@@ -606,16 +606,15 @@ public class MainActivity extends Activity {
         if(right<0) right=center+43;
         if(right-left<45 || left<0 || right>bitmap.getWidth()) return Collections.emptyList();
 
-        List<Integer> borders=findHorizontalGridLines(bitmap,left,right,scanTop,300);
-        if(borders.size()<5) return Collections.emptyList();
+        List<Integer> borders=findHorizontalGridLines(bitmap,left,right,scanTop,Math.min(800,bitmap.getHeight()-scanTop-1));
+        if(borders.size()<2) return Collections.emptyList();
 
         TessBaseAPI cellOcr=new TessBaseAPI();
         if(!cellOcr.init(dataDir.getAbsolutePath(),"rus")) return Collections.emptyList();
         cellOcr.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_LINE);
         List<String> output=new ArrayList<>();
         try {
-            int maxRows="Пн".equals(day) ? 13 : 6;
-            int rows=Math.min(maxRows,borders.size()-1);
+            int rows=Math.min(13,borders.size()-1);
             for(int i=0;i<rows;i++) {
                 int rowNumber="Пн".equals(day) ? i : i+1;
                 String lessonStart=null, lessonEnd=null;
