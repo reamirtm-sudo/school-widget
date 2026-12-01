@@ -65,6 +65,8 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS")
           cp patch/MainActivity.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/MainActivity.java"
           cp patch/ScheduleWidgetProvider.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/ScheduleWidgetProvider.java"
+          cp patch/ScheduleNotificationReceiver.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/ScheduleNotificationReceiver.java"
+          cp patch/SubjectColors.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/SubjectColors.java"
           cp patch/ScheduleValidator.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/ScheduleValidator.java"
           cp patch/ScheduleDateUtils.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/ScheduleDateUtils.java"
           mkdir -p "$PROJECT_DIR/app/src/test/java/ru/schoolwidget"
@@ -79,6 +81,7 @@ jobs:
           curl -L --fail --retry 3 "https://github.com/tesseract-ocr/tessdata/raw/3.04.00/rus.traineddata" -o "$PROJECT_DIR/app/src/main/assets/tessdata/rus.traineddata"
           mkdir -p "$PROJECT_DIR/app/src/main/res/layout" "$PROJECT_DIR/app/src/main/res/drawable" "$PROJECT_DIR/app/src/main/res/xml"
           cp patch/widget_schedule.xml "$PROJECT_DIR/app/src/main/res/layout/widget_schedule.xml"
+          cp patch/widget_schedule_compact.xml "$PROJECT_DIR/app/src/main/res/layout/widget_schedule_compact.xml"
           cp patch/widget_bg.xml "$PROJECT_DIR/app/src/main/res/drawable/widget_bg.xml"
           cp patch/more_bg.xml "$PROJECT_DIR/app/src/main/res/drawable/more_bg.xml"
           cp patch/widget_accent.xml "$PROJECT_DIR/app/src/main/res/drawable/widget_accent.xml"
