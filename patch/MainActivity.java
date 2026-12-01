@@ -116,8 +116,9 @@ public class MainActivity extends Activity {
                     } while(it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD));
                     it.delete();
                 }
-                tess.end(); bitmap.recycle();
-                List<String> selected=extract9A(words);
+                tess.end();
+                List<String> selected=extract9A(bitmap,words,dataDir,detectDay(all));
+                bitmap.recycle();
                 runOnUiThread(() -> showResult(all,selected));
             } catch(Exception e) {
                 runOnUiThread(() -> ocrStatus.setText("Ошибка OCR: "+e.getMessage()));
@@ -158,54 +159,156 @@ public class MainActivity extends Activity {
         return lines;
     }
     private String norm(String s){return s.toUpperCase(new Locale("ru")).replace('А','A').replace('Б','B').replace('В','B').replace('Г','G').replaceAll("[^0-9A-Z]","");}
-    private List<String> extract9A(List<Word> words) {
-        List<OLine> lines=makeLines(words);
-        OLine header=null; Word target=null;
-        for(OLine l:lines) for(Word w:l.words){
-            String n=norm(w.text);
-            if(n.equals("9A") || n.equals("9") && w.text.contains("А")) {header=l;target=w;break;}
+    private String detectDay(String text) {
+        if(text==null) return null;
+        String s=text.toLowerCase(new Locale("ru"));
+        if(s.contains("понедельник")) return "Пн";
+        if(s.contains("вторник")) return "Вт";
+        if(s.contains("среда") || s.contains("среду")) return "Ср";
+        if(s.contains("четверг")) return "Чт";
+        if(s.contains("пятница") || s.contains("пятницу")) return "Пт";
+        if(s.contains("суббота") || s.contains("субботу")) return "Сб";
+        if(s.contains("воскресенье")) return "Вс";
+        return null;
+    }
+
+    private boolean darkPixel(Bitmap bitmap,int x,int y) {
+        int color=bitmap.getPixel(x,y);
+        int gray=(Color.red(color)*299+Color.green(color)*587+Color.blue(color)*114)/1000;
+        return gray<105;
+    }
+
+    private int findVerticalGridLine(Bitmap bitmap,int center,int direction,int top,int height) {
+        int threshold=(int)(height*0.50f);
+        int limit=Math.min(170, direction<0 ? center-2 : bitmap.getWidth()-center-3);
+        for(int distance=1;distance<=limit;distance++) {
+            int x=center+direction*distance;
+            int count=0;
+            for(int y=top;y<Math.min(bitmap.getHeight(),top+height);y++) {
+                if(darkPixel(bitmap,x,y)) count++;
+            }
+            if(count>=threshold) return x;
         }
-        if(header==null || target==null) return Collections.emptyList();
-        float center=target.x(), left=Float.NEGATIVE_INFINITY,right=Float.POSITIVE_INFINITY;
-        for(OLine l:lines) if(Math.abs(l.y-header.y)<Math.max(30,target.box.height()*1.8f)){
-            for(Word w:l.words){
-                String n=norm(w.text);
-                if(w==target || !n.matches("[5-9][ABGD]")) continue;
-                if(w.x()<center) left=Math.max(left,(w.x()+center)/2f);
-                if(w.x()>center) right=Math.min(right,(w.x()+center)/2f);
+        return -1;
+    }
+
+    private List<Integer> findHorizontalGridLines(Bitmap bitmap,int left,int right,int top,int maxHeight) {
+        List<Integer> lines=new ArrayList<>();
+        int threshold=(int)((right-left-4)*0.52f);
+        boolean inRun=false;
+        int runStart=0,runEnd=0;
+        int bottom=Math.min(bitmap.getHeight()-1,top+maxHeight);
+        for(int y=top;y<=bottom;y++) {
+            int count=0;
+            for(int x=left+2;x<right-2;x++) if(darkPixel(bitmap,x,y)) count++;
+            if(count>=threshold) {
+                if(!inRun) runStart=y;
+                runEnd=y;
+                inRun=true;
+            } else if(inRun) {
+                lines.add((runStart+runEnd)/2);
+                inRun=false;
             }
         }
-        if(!Float.isFinite(left)) left=center-65;
-        if(!Float.isFinite(right)) right=center+65;
-        List<OLine> rowLines=new ArrayList<>();
-        for(OLine l:lines){
-            if(l.y<=header.y+10 || l.y>header.y+500) continue;
-            boolean row=false;
-            for(Word w:l.words) if(w.x()<left-5 && w.text.replaceAll("[.)]","").matches("[1-8]")) row=true;
-            if(row) rowLines.add(l);
+        if(inRun) lines.add((runStart+runEnd)/2);
+        return lines;
+    }
+
+    private String normaliseSubject(String raw) {
+        String s=raw.toLowerCase(new Locale("ru")).replaceAll("[^\\p{L}]","");
+        if(s.isEmpty()) return null;
+        if(s.contains("англ") || s.contains("англяз") || s.contains("анвряз")) return "Английский язык";
+        if(s.contains("географ")) return "География";
+        if(s.contains("литерат") || s.contains("тамерат")) return "Литература";
+        if(s.contains("биолог")) return "Биология";
+        if(s.contains("алгебр")) return "Алгебра";
+        if(s.contains("физкульт")) return "Физкультура";
+        if(s.contains("физик")) return "Физика";
+        if(s.contains("технолог")) return "Технология";
+        if(s.contains("истори")) return "История";
+        if(s.contains("русск")) return "Русский язык";
+        if(s.contains("хими")) return "Химия";
+        if(s.contains("черчен")) return "Черчение";
+        if(s.contains("математ")) return "Математика";
+        if(s.contains("геометр")) return "Геометрия";
+        if(s.equals("изо")) return "ИЗО";
+        if(s.contains("сочинен")) return "Сочинение";
+        return null;
+    }
+
+    private List<String> extract9A(Bitmap bitmap,List<Word> words,File dataDir,String day) throws Exception {
+        if(day==null) return Collections.emptyList();
+        List<OLine> lines=makeLines(words);
+        OLine header=null;
+        Word target=null;
+        for(OLine line:lines) {
+            for(int i=0;i<line.words.size();i++) {
+                Word w=line.words.get(i);
+                String n=norm(w.text);
+                if(n.equals("9A")) {
+                    header=line; target=w; break;
+                }
+                if(n.equals("9") && i+1<line.words.size() && norm(line.words.get(i+1).text).equals("A")) {
+                    Word next=line.words.get(i+1);
+                    Rect combined=new Rect(w.box);
+                    combined.union(next.box);
+                    header=line; target=new Word("9A",combined); break;
+                }
+            }
+            if(target!=null) break;
         }
-        if(rowLines.size()<4) return Collections.emptyList();
-        List<Float> gaps=new ArrayList<>();
-        for(int i=1;i<rowLines.size();i++) gaps.add(rowLines.get(i).y-rowLines.get(i-1).y);
-        Collections.sort(gaps); float gap=gaps.get(gaps.size()/2);
-        List<String> result=new ArrayList<>();
-        for(OLine row:rowLines){
-            int number=0;
-            for(Word w:row.words) if(w.x()<left-5 && w.text.replaceAll("[.)]","").matches("[1-8]")){number=Integer.parseInt(w.text.replaceAll("[.)]",""));break;}
-            if(number<1 || number>=START.length) continue;
-            StringBuilder cell=new StringBuilder();
-            for(Word w:row.words) if(w.x()>=left && w.x()<=right){if(cell.length()>0)cell.append(' ');cell.append(w.text);}
-            String raw=cell.toString().trim();
-            if(raw.isEmpty() || raw.matches("[-—–.]+")) continue;
-            Matcher room=Pattern.compile("(\\d{1,2})(?:/\\d{1,2})?$").matcher(raw.replaceAll("\\s+",""));
-            String cabinet="-";
-            String compact=raw.replaceAll("\\s+","");
-            if(room.find()){cabinet=room.group(); raw=compact.substring(0,room.start());}
-            raw=raw.replaceAll("[^\\p{L}.-]"," ").trim();
-            if(raw.isEmpty()) continue;
-            result.add("Ср|"+START[number]+"|"+END[number]+"|"+raw+"|"+cabinet);
+        if(header==null || target==null) return Collections.emptyList();
+
+        int center=Math.round(target.x());
+        int scanTop=Math.min(bitmap.getHeight()-2,Math.round(target.box.bottom)+4);
+        int scanHeight=Math.min(260,bitmap.getHeight()-scanTop-1);
+        int left=findVerticalGridLine(bitmap,center,-1,scanTop,scanHeight);
+        int right=findVerticalGridLine(bitmap,center,1,scanTop,scanHeight);
+        if(left<0) left=center-43;
+        if(right<0) right=center+43;
+        if(right-left<45 || left<0 || right>bitmap.getWidth()) return Collections.emptyList();
+
+        List<Integer> borders=findHorizontalGridLines(bitmap,left,right,scanTop,300);
+        if(borders.size()<5) return Collections.emptyList();
+
+        TessBaseAPI cellOcr=new TessBaseAPI();
+        if(!cellOcr.init(dataDir.getAbsolutePath(),"rus")) return Collections.emptyList();
+        cellOcr.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_LINE);
+        List<String> output=new ArrayList<>();
+        try {
+            int rows=Math.min(8,borders.size()-1);
+            for(int i=0;i<rows;i++) {
+                int rowNumber=i+1;
+                if(rowNumber>=START.length) continue;
+                int y1=borders.get(i), y2=borders.get(i+1);
+                int cropLeft=left+2, cropTop=y1+2;
+                int cropWidth=right-left-4, cropHeight=y2-y1-4;
+                if(cropWidth<20 || cropHeight<8) continue;
+                Bitmap crop=Bitmap.createBitmap(bitmap,cropLeft,cropTop,cropWidth,cropHeight);
+                Bitmap scaled=Bitmap.createScaledBitmap(crop,cropWidth*5,cropHeight*5,true);
+                crop.recycle();
+                cellOcr.setImage(scaled);
+                String recognized=cellOcr.getUTF8Text();
+                scaled.recycle();
+                if(recognized==null) continue;
+                String raw=recognized.replaceAll("[|\\[\\](){},;_~!?]", " ").replaceAll("\\s+"," ").trim();
+                if(raw.isEmpty() || raw.matches("[-—–. ]+")) continue;
+
+                String compact=raw.replaceAll("\\s+","");
+                Matcher room=Pattern.compile("(\\d{1,2}(?:/\\d{1,2})?)$").matcher(compact);
+                String cabinet="-";
+                if(room.find()) {
+                    cabinet=room.group(1);
+                    raw=compact.substring(0,room.start());
+                }
+                String subject=normaliseSubject(raw);
+                if(subject==null) continue;
+                output.add(day+"|"+START[rowNumber]+"|"+END[rowNumber]+"|"+subject+"|"+cabinet);
+            }
+        } finally {
+            cellOcr.end();
         }
-        return result;
+        return output;
     }
     private void saveSchedule() {
         String value=editor.getText().toString().trim();
