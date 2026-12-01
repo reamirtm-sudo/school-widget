@@ -91,8 +91,10 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
         Lesson active = null;
         List<Lesson> later = new ArrayList<>();
         Lesson shown = null;
+        Lesson nextLesson = null;
         String label = "СЛЕДУЮЩИЙ УРОК";
         String dayLabel = "";
+        String countdown = "";
         Calendar refreshAt = null;
 
         if (!expired && !targetLessons.isEmpty()) {
@@ -108,21 +110,34 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
                 if (active != null) {
                     shown = active;
                     label = "СЕЙЧАС ИДЁТ";
-                    later.addAll(upcoming);
-                    refreshAt = (Calendar) now.clone();
-                    refreshAt.set(Calendar.HOUR_OF_DAY, active.endMinutes / 60);
-                    refreshAt.set(Calendar.MINUTE, active.endMinutes % 60);
-                    refreshAt.set(Calendar.SECOND, 5);
-                    refreshAt.set(Calendar.MILLISECOND, 0);
+                    if (!upcoming.isEmpty()) nextLesson = upcoming.get(0);
+                    countdown = "До конца: " + formatRemaining(active.endMinutes - nowMin);
                 } else if (!upcoming.isEmpty()) {
-                    shown = upcoming.remove(0);
-                    later.addAll(upcoming);
-                    refreshAt = atTime(scheduledDate, shown.startMinutes);
+                    shown = upcoming.get(0);
+                    label = "СЛЕДУЮЩИЙ УРОК";
+                    if (upcoming.size() > 1) nextLesson = upcoming.get(1);
+                    countdown = "До начала: " + formatRemaining(shown.startMinutes - nowMin);
                 }
+                later.clear();
+                if (nextLesson != null) later.add(nextLesson);
                 dayLabel = "Сегодня · " + scheduledDay;
+                if (shown != null) {
+                    refreshAt = (Calendar) now.clone();
+                    refreshAt.set(Calendar.SECOND, 1);
+                    refreshAt.set(Calendar.MILLISECOND, 0);
+                    refreshAt.add(Calendar.MINUTE, 1);
+                    int boundary = active != null ? active.endMinutes : shown.startMinutes;
+                    Calendar boundaryTime = atTime(scheduledDate, boundary);
+                    if (boundaryTime.getTimeInMillis() < refreshAt.getTimeInMillis()) {
+                        refreshAt = boundaryTime;
+                    }
+                }
             } else {
                 shown = targetLessons.get(0);
-                later.addAll(targetLessons.subList(1, targetLessons.size()));
+                if (targetLessons.size() > 1) nextLesson = targetLessons.get(1);
+                if (dayOffset == 1) countdown = "До начала: завтра";
+                else countdown = "До начала: " + dayOffset + " дн.";
+                if (nextLesson != null) later.add(nextLesson);
                 dayLabel = dayOffset == 1
                         ? "Завтра · " + scheduledDay
                         : String.format(Locale.getDefault(), "%02d.%02d · %s",
@@ -153,6 +168,7 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.time, "—");
             v.setTextViewText(R.id.room, "");
             v.setTextViewText(R.id.date_label, dayLabel.isEmpty() ? "Нет актуальной даты" : dayLabel);
+            v.setTextViewText(R.id.countdown, "");
             v.setTextViewText(R.id.more, detailText);
         } else {
             v.setTextViewText(R.id.next_label, label);
@@ -160,17 +176,16 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.time, shown.start + " – " + shown.end);
             v.setTextViewText(R.id.room, shown.room.isEmpty() || "-".equals(shown.room) ? "" : "каб. " + shown.room);
             v.setTextViewText(R.id.date_label, dayLabel);
+            v.setTextViewText(R.id.countdown, countdown);
 
-            StringBuilder sb = new StringBuilder(active != null ? "ПОСЛЕ НЕГО\n" : "ДАЛЬШЕ\n");
-            int count = Math.min(3, later.size());
-            for (int i = 0; i < count; i++) {
-                Lesson lesson = later.get(i);
-                sb.append(lesson.start).append(" · ").append(lesson.subject);
-                if (!lesson.room.isEmpty() && !"-".equals(lesson.room)) sb.append(" · ").append(lesson.room);
-                if (i < count - 1) sb.append("\n");
+            if (nextLesson == null) {
+                v.setTextViewText(R.id.more, "СЛЕДУЮЩИЙ\nЭто последний урок");
+            } else {
+                String room = nextLesson.room.isEmpty() || "-".equals(nextLesson.room)
+                        ? "" : "\nкаб. " + nextLesson.room;
+                v.setTextViewText(R.id.more, "СЛЕДУЮЩИЙ УРОК\n"
+                        + nextLesson.subject + "\n" + nextLesson.start + " – " + nextLesson.end + room);
             }
-            if (later.isEmpty()) sb.append(active != null ? "Это последний урок сегодня" : "Это последний урок");
-            v.setTextViewText(R.id.more, sb.toString());
         }
 
         Intent open = new Intent(context, MainActivity.class);
@@ -206,6 +221,15 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             cursor.add(Calendar.DAY_OF_YEAR, 1);
         }
         return -1;
+    }
+
+    private static String formatRemaining(int minutes) {
+        int safe = Math.max(0, minutes);
+        int hours = safe / 60;
+        int mins = safe % 60;
+        if (hours == 0) return mins + " мин";
+        if (mins == 0) return hours + " ч";
+        return hours + " ч " + mins + " мин";
     }
 
     private static Calendar atTime(Calendar day, int minutes) {
