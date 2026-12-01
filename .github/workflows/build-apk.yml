@@ -102,8 +102,15 @@ jobs:
           name: SchoolWidget-APK
           path: '**/build/outputs/apk/debug/*.apk'
 
-      - name: Package extracted project for source audit
-        run: zip -qr extracted-project-source.zip "$PROJECT_DIR"
+      - name: Package source files for audit
+        run: |
+          cd "$(dirname "$PROJECT_DIR")"
+          zip -qr "$GITHUB_WORKSPACE/extracted-project-source.zip" \
+            "$(basename "$PROJECT_DIR")/app/src" \
+            "$(basename "$PROJECT_DIR")/app/build.gradle" \
+            "$(basename "$PROJECT_DIR")/build.gradle" \
+            "$(basename "$PROJECT_DIR")/settings.gradle" \
+            "$(basename "$PROJECT_DIR")/gradle.properties"
 
       - name: Upload extracted project source
         uses: actions/upload-artifact@v4
