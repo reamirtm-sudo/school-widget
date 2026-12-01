@@ -8,6 +8,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.widget.RemoteViews;
+import android.os.Bundle;
+import android.view.View;
+import android.content.SharedPreferences;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -21,6 +24,8 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
     private static final String KEY_DATE = "schedule_date";
     private static final String ACTION_REFRESH = "ru.schoolwidget.action.REFRESH_WIDGET";
     private static final int REFRESH_REQUEST = 4209;
+    private static final String KEY_NOTIFICATION_IDS = "notification_alarm_ids";
+    private static final String ACTION_NOTIFY = "ru.schoolwidget.action.NOTIFY_LESSON";
 
     static class Lesson {
         String day, start, end, subject, room;
@@ -37,7 +42,11 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
     }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        for (int id : ids) manager.updateAppWidget(id, buildViews(context, manager));
+        for (int id : ids) manager.updateAppWidget(id, buildViews(context, manager, id));
+    }
+
+    @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int appWidgetId, Bundle options) {
+        manager.updateAppWidget(appWidgetId, buildViews(context, manager, appWidgetId));
     }
 
     @Override public void onReceive(Context context, Intent intent) {
@@ -49,6 +58,8 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
                 || Intent.ACTION_DATE_CHANGED.equals(action)
                 || Intent.ACTION_BOOT_COMPLETED.equals(action)) {
             updateAll(context);
+            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            scheduleNotifications(context, prefs.getString(KEY, ""), prefs.getString(KEY_DATE, null));
         }
     }
 
@@ -59,7 +70,14 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
     }
 
     static RemoteViews buildViews(Context context, AppWidgetManager manager) {
-        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_schedule);
+        return buildViews(context, manager, -1);
+    }
+
+    static RemoteViews buildViews(Context context, AppWidgetManager manager, int widgetId) {
+        boolean compact = widgetId >= 0
+                && manager.getAppWidgetOptions(widgetId).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320) < 250;
+        RemoteViews v = new RemoteViews(context.getPackageName(),
+                compact ? R.layout.widget_schedule_compact : R.layout.widget_schedule);
         android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String raw = prefs.getString(KEY, "");
         String dateRaw = prefs.getString(KEY_DATE, null);
@@ -170,6 +188,8 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.date_label, dayLabel.isEmpty() ? "Нет актуальной даты" : dayLabel);
             v.setTextViewText(R.id.countdown, "");
             v.setTextViewText(R.id.more, detailText);
+            v.setViewVisibility(R.id.lesson_progress, View.GONE);
+            v.setInt(R.id.subject_accent, "setBackgroundColor", 0xFF526477);
         } else {
             v.setTextViewText(R.id.next_label, label);
             v.setTextViewText(R.id.subject, shown.subject);
@@ -177,6 +197,16 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.room, shown.room.isEmpty() || "-".equals(shown.room) ? "" : "каб. " + shown.room);
             v.setTextViewText(R.id.date_label, dayLabel);
             v.setTextViewText(R.id.countdown, countdown);
+            v.setInt(R.id.subject_accent, "setBackgroundColor", SubjectColors.forSubject(shown.subject));
+            if (active != null) {
+                int duration = Math.max(1, active.endMinutes - active.startMinutes);
+                int progress = Math.max(0, Math.min(100, (nowMin - active.startMinutes) * 100 / duration));
+                v.setProgressBar(R.id.lesson_progress, 100, progress, false);
+                v.setViewVisibility(R.id.lesson_progress, View.VISIBLE);
+            } else {
+                v.setProgressBar(R.id.lesson_progress, 100, 0, false);
+                v.setViewVisibility(R.id.lesson_progress, View.GONE);
+            }
 
             if (nextLesson == null) {
                 v.setTextViewText(R.id.more, "БОЛЬШЕ УРОКОВ\nНЕТ");
@@ -195,6 +225,46 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.widget_root, click);
         scheduleRefresh(context, refreshAt);
         return v;
+    }
+
+
+    static void scheduleNotifications(Context context, String raw, String dateRaw) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        for (String id : prefs.getString(KEY_NOTIFICATION_IDS, "").split(",")) {
+            if (id.trim().isEmpty()) continue;
+            try {
+                int code = Integer.parseInt(id);
+                Intent old = new Intent(context, ScheduleNotificationReceiver.class);
+                old.setAction(ACTION_NOTIFY);
+                PendingIntent pi = PendingIntent.getBroadcast(context, code, old,
+                        PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                if (pi != null) alarms.cancel(pi);
+            } catch (NumberFormatException ignored) { }
+        }
+        Calendar date = parseDate(dateRaw);
+        if (date == null) { prefs.edit().remove(KEY_NOTIFICATION_IDS).apply(); return; }
+        String day = new String[]{"Вс","Пн","Вт","Ср","Чт","Пт","Сб"}[date.get(Calendar.DAY_OF_WEEK)-1];
+        List<String> ids = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (Lesson lesson : parse(raw)) {
+            if (!day.equals(lesson.day)) continue;
+            Calendar trigger = atTime(date, lesson.startMinutes);
+            trigger.add(Calendar.MINUTE, -5);
+            if (trigger.getTimeInMillis() <= now) continue;
+            int code = Math.abs((dateRaw + "|" + lesson.start + "|" + lesson.subject).hashCode());
+            Intent notify = new Intent(context, ScheduleNotificationReceiver.class);
+            notify.setAction(ACTION_NOTIFY);
+            notify.putExtra("schedule_date", dateRaw);
+            notify.putExtra("lesson_start", lesson.start);
+            notify.putExtra("lesson_subject", lesson.subject);
+            PendingIntent pi = PendingIntent.getBroadcast(context, code, notify,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger.getTimeInMillis(), pi);
+            ids.add(String.valueOf(code));
+        }
+        prefs.edit().putString(KEY_NOTIFICATION_IDS, String.join(",", ids)).apply();
     }
 
     private static Calendar parseDate(String raw) {
