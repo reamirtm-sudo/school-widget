@@ -122,7 +122,10 @@ public class MainActivity extends Activity {
         if(uri==null) { ocrStatus.setText("Не удалось получить фото. Отправь его ещё раз."); return; }
         final Uri imageUri=uri;
         scheduleDate=null;
-        if(dateButton!=null) dateButton.setText("Выбрать дату расписания");
+        if(dateButton!=null) {
+            dateButton.setText("Определяю дату…");
+            dateButton.setEnabled(false);
+        }
         final int requestId=++ocrRequestId;
         if(ocrTask!=null) ocrTask.cancel(true);
         editor.setText("");
@@ -190,7 +193,10 @@ public class MainActivity extends Activity {
                 });
             } catch(Exception e) {
                 runOnUiThread(() -> {
-                    if(requestId==ocrRequestId && !isFinishing()) ocrStatus.setText(getString(R.string.ocr_error,e.getMessage()));
+                    if(requestId==ocrRequestId && !isFinishing()) {
+                        ocrStatus.setText(getString(R.string.ocr_error,e.getMessage()));
+                        if(dateButton!=null) dateButton.setEnabled(true);
+                    }
                 });
             } finally {
                 if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
@@ -266,6 +272,7 @@ public class MainActivity extends Activity {
     private void showResult(String all,List<String> selected,String dateIso) {
         scheduleDate=dateIso;
         updateDateButton();
+        if(dateButton!=null) dateButton.setEnabled(true);
         if(selected.isEmpty()) {
             ocrStatus.setText("Не удалось надёжно найти столбец 9А. Ничего не сохранено.");
             ocrResult.setText(all==null || all.trim().isEmpty() ? "На фото не найден текст." : all);
