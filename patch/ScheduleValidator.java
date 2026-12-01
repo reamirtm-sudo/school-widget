@@ -91,7 +91,7 @@ public final class ScheduleValidator {
     }
 
     private static void append(StringBuilder out, String line) {
-        if (out.length() > 0) out.append("\\n");
+        if (out.length() > 0) out.append("\n");
         out.append(line);
     }
 }
