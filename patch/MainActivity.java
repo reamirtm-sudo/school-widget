@@ -7,7 +7,9 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Rect;
+import androidx.exifinterface.media.ExifInterface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -91,41 +93,119 @@ public class MainActivity extends Activity {
     private void handleIncoming(Intent intent) {
         if(intent==null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0) {
+            uri=intent.getClipData().getItemAt(0).getUri();
+        }
         if(uri==null) { ocrStatus.setText("Не удалось получить фото. Отправь его ещё раз."); return; }
-        ocrStatus.setText("Загружаю русскую OCR-модель…");
+        final Uri imageUri=uri;
+        ocrStatus.setText("Подготавливаю фото и запускаю распознавание…");
         worker.execute(() -> {
+            Bitmap bitmap=null;
             try {
-                Bitmap bitmap;
-                try(InputStream in=getContentResolver().openInputStream(uri)){bitmap=BitmapFactory.decodeStream(in);}
-                if(bitmap==null) throw new Exception("Не удалось открыть изображение");
+                bitmap=loadBitmap(imageUri);
                 TessBaseAPI tess=new TessBaseAPI();
                 File dataDir=new File(getFilesDir(),"tesseract");
                 File tessdata=new File(dataDir,"tessdata");
                 if(!tessdata.exists() && !tessdata.mkdirs()) throw new Exception("Не удалось подготовить OCR");
                 copyAsset("tessdata/rus.traineddata",new File(tessdata,"rus.traineddata"));
-                if(!tess.init(dataDir.getAbsolutePath(),"rus")) throw new Exception("Не удалось запустить русскую OCR-модель");
-                tess.setImage(bitmap);
-                String all=tess.getUTF8Text();
-                List<Word> words=new ArrayList<>();
-                ResultIterator it=tess.getResultIterator();
-                if(it!=null){
-                    it.begin();
-                    do {
-                        String word=it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD);
-                        Rect box=it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD);
-                        if(word!=null && box!=null) words.add(new Word(word.trim(),new Rect(box)));
-                    } while(it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD));
-                    it.delete();
+
+                String all;
+                String day;
+                List<String> selected;
+                boolean ready=false;
+                try {
+                    if(!tess.init(dataDir.getAbsolutePath(),"rus")) throw new Exception("Не удалось запустить русскую OCR-модель");
+                    ready=true;
+                    tess.setImage(bitmap);
+                    all=tess.getUTF8Text();
+                    day=detectDay(all);
+                    selected=extract9A(bitmap,readWords(tess),dataDir,day);
+                } finally {
+                    if(ready) tess.end();
                 }
-                tess.end();
-                List<String> selected=extract9A(bitmap,words,dataDir,detectDay(all));
-                bitmap.recycle();
-                runOnUiThread(() -> showResult(all,selected));
+
+                // A sparse-text pass can recover short class headers hidden by table borders.
+                if(selected.isEmpty()) {
+                    TessBaseAPI sparse=new TessBaseAPI();
+                    boolean sparseReady=false;
+                    try {
+                        if(sparse.init(dataDir.getAbsolutePath(),"rus")) {
+                            sparseReady=true;
+                            sparse.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
+                            sparse.setImage(bitmap);
+                            String sparseText=sparse.getUTF8Text();
+                            String sparseDay=day==null?detectDay(sparseText):day;
+                            List<String> alternate=extract9A(bitmap,readWords(sparse),dataDir,sparseDay);
+                            if(!alternate.isEmpty()) selected=alternate;
+                            if((all==null || all.trim().isEmpty()) && sparseText!=null) all=sparseText;
+                        }
+                    } finally {
+                        if(sparseReady) sparse.end();
+                    }
+                }
+
+                final String finalText=all;
+                final List<String> finalSelection=selected;
+                runOnUiThread(() -> showResult(finalText,finalSelection));
             } catch(Exception e) {
                 runOnUiThread(() -> ocrStatus.setText("Ошибка OCR: "+e.getMessage()));
+            } finally {
+                if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
             }
         });
     }
+
+    private Bitmap loadBitmap(Uri uri) throws Exception {
+        BitmapFactory.Options bounds=new BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        try(InputStream in=getContentResolver().openInputStream(uri)) {
+            if(in==null) throw new Exception("Не удалось открыть фото");
+            BitmapFactory.decodeStream(in,null,bounds);
+        }
+        if(bounds.outWidth<=0 || bounds.outHeight<=0) throw new Exception("Файл не является изображением");
+        int sample=1;
+        while(Math.max(bounds.outWidth,bounds.outHeight)/sample>2600) sample*=2;
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inSampleSize=sample;
+        Bitmap bitmap;
+        try(InputStream in=getContentResolver().openInputStream(uri)) {
+            if(in==null) throw new Exception("Не удалось открыть фото");
+            bitmap=BitmapFactory.decodeStream(in,null,options);
+        }
+        if(bitmap==null) throw new Exception("Не удалось декодировать фото");
+
+        int orientation=ExifInterface.ORIENTATION_NORMAL;
+        try(InputStream in=getContentResolver().openInputStream(uri)) {
+            if(in!=null) orientation=new ExifInterface(in).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);
+        }
+        Matrix matrix=new Matrix();
+        if(orientation==ExifInterface.ORIENTATION_ROTATE_90) matrix.postRotate(90f);
+        else if(orientation==ExifInterface.ORIENTATION_ROTATE_180) matrix.postRotate(180f);
+        else if(orientation==ExifInterface.ORIENTATION_ROTATE_270) matrix.postRotate(270f);
+        if(matrix.isIdentity()) return bitmap;
+        Bitmap rotated=Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),matrix,true);
+        if(rotated!=bitmap) bitmap.recycle();
+        return rotated;
+    }
+
+    private List<Word> readWords(TessBaseAPI tess) {
+        List<Word> words=new ArrayList<>();
+        ResultIterator it=tess.getResultIterator();
+        if(it==null) return words;
+        try {
+            it.begin();
+            do {
+                String word=it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD);
+                Rect box=it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD);
+                if(word!=null && box!=null) words.add(new Word(word.trim(),new Rect(box)));
+            } while(it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD));
+        } finally {
+            it.delete();
+        }
+        return words;
+    }
+
     private void copyAsset(String name,File target) throws Exception {
         try(InputStream in=getAssets().open(name)) {
             int assetSize=in.available();
