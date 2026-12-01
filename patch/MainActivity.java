@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
                 final String finalDate=dateIso;
                 runOnUiThread(() -> showResult(finalText,finalSelection,finalDate));
             } catch(Exception e) {
-                runOnUiThread(() -> ocrStatus.setText("Ошибка OCR: "+e.getMessage()));
+                runOnUiThread(() -> ocrStatus.setText(getString(R.string.ocr_error,e.getMessage())));
             } finally {
                 if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
             }
@@ -252,7 +252,7 @@ public class MainActivity extends Activity {
             ocrStatus.setText(needsCorrection
                     ? "Найден столбец 9А · "+dateLabel+". Исправь день и пустое время, затем сохрани."
                     : "Найден столбец 9А · "+dateLabel+". Сверь время со своей сменой и проверь предметы.");
-            ocrResult.setText("Распознано для 9А:\n"+String.join("\n",selected));
+            ocrResult.setText(getString(R.string.ocr_recognized_title)+"\n"+String.join("\n",selected));
             editor.setText(String.join("\n",selected));
         }
     }
