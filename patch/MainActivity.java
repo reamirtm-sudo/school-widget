@@ -126,9 +126,17 @@ public class MainActivity extends Activity {
         });
     }
     private void copyAsset(String name,File target) throws Exception {
-        if(target.exists() && target.length()>1000000) return;
-        try(InputStream in=getAssets().open(name); FileOutputStream out=new FileOutputStream(target)){
-            byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0) out.write(buf,0,n);
+        try(InputStream in=getAssets().open(name)) {
+            int assetSize=in.available();
+            if(target.exists() && target.length()==assetSize) return;
+            File parent=target.getParentFile();
+            if(parent!=null && !parent.exists() && !parent.mkdirs()) throw new Exception("Не удалось создать папку OCR");
+            try(FileOutputStream out=new FileOutputStream(target)) {
+                byte[] buf=new byte[8192]; int n;
+                while((n=in.read(buf))>0) out.write(buf,0,n);
+                out.flush();
+            }
+            if(target.length()!=assetSize) throw new Exception("Русская OCR-модель скопировалась не полностью");
         }
     }
     private void showResult(String all,List<String> selected) {
