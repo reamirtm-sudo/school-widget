@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:contentDescription="@string/widget_description"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="10dp" android:background="@drawable/widget_bg">
+    <View android:id="@+id/subject_accent" android:layout_width="match_parent" android:layout_height="4dp"
+        android:background="@drawable/widget_accent"/>
+    <TextView android:id="@+id/next_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="5dp" android:text="@string/widget_next_lesson" android:textColor="#FF9DECE3"
+        android:textStyle="bold" android:textSize="10sp" android:maxLines="1"/>
+    <TextView android:id="@+id/subject" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:text="@string/widget_sample_subject" android:textColor="#FFFFFFFF"
+        android:textStyle="bold" android:textSize="17sp" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/room" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/widget_sample_room" android:textColor="#FFB7C7D8" android:textSize="11sp" android:maxLines="1"/>
+    <ProgressBar android:id="@+id/lesson_progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="5dp"
+        android:max="100" android:progress="0" android:progressTint="#FF9DECE3"
+        android:progressBackgroundTint="#445B7185" android:visibility="gone"/>
+    <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="5dp" android:text="@string/widget_sample_time" android:textColor="#FFFFFFFF"
+        android:textStyle="bold" android:textSize="17sp" android:maxLines="1"/>
+    <TextView android:id="@+id/countdown" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="До начала: 10 мин" android:textColor="#FF9DECE3" android:textStyle="bold"
+        android:textSize="11sp" android:maxLines="1"/>
+    <TextView android:id="@+id/date_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/widget_sample_date" android:textColor="#FFB7C7D8" android:textSize="10sp" android:maxLines="1"/>
+    <TextView android:id="@+id/more" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center_vertical" android:paddingTop="4dp"
+        android:text="@string/widget_sample_more" android:textColor="#FFFFFFFF" android:textSize="10sp"
+        android:maxLines="3" android:ellipsize="end"/>
+</LinearLayout>
