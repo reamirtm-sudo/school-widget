@@ -365,7 +365,7 @@ public class MainActivity extends Activity {
             candidate.set(year,month,dateDay,0,0,0);
             try { candidate.getTime(); } catch(Exception invalid) { continue; }
             if(day!=null && !day.equals(dayName(candidate))) {
-                if(explicitYear) return null;
+                if(explicitYear || !candidate.before(today)) return null;
                 continue;
             }
             if(!explicitYear) {
@@ -620,7 +620,8 @@ public class MainActivity extends Activity {
                 String lessonStart=null, lessonEnd=null;
                 if("Пн".equals(day) && rowNumber<MON_START.length) {
                     lessonStart=MON_START[rowNumber]; lessonEnd=MON_END[rowNumber];
-                } else if(!"Пн".equals(day) && rowNumber<START.length) {
+                } else if(("Вт".equals(day) || "Ср".equals(day) || "Чт".equals(day) || "Пт".equals(day))
+                        && rowNumber<START.length) {
                     lessonStart=START[rowNumber]; lessonEnd=END[rowNumber];
                 }
                 int y1=borders.get(i), y2=borders.get(i+1);
