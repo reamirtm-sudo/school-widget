@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     private void buildScreen() {
         getWindow().getDecorView().setBackgroundColor(Color.rgb(245,246,248));
         ScrollView scroll=new ScrollView(this);
+        scroll.setFitsSystemWindows(true);
         LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20),dp(24),dp(20),dp(20)); scroll.addView(page);
         TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
@@ -276,7 +277,12 @@ public class MainActivity extends Activity {
                     candidate.set(Calendar.MONTH,month);
                     candidate.set(Calendar.DAY_OF_MONTH,dateDay);
                     if(candidate.get(Calendar.MONTH)==month && candidate.get(Calendar.DAY_OF_MONTH)==dateDay) {
-                        while(candidate.before(today)) candidate.add(Calendar.YEAR,1);
+                        if(day!=null && !day.equals(dayName(candidate))) {
+                            candidate.add(Calendar.YEAR,1);
+                            if(!day.equals(dayName(candidate))) return null;
+                        } else if(day==null && candidate.before(today)) {
+                            candidate.add(Calendar.YEAR,1);
+                        }
                         return isoDate(candidate);
                     }
                 }
@@ -583,6 +589,10 @@ public class MainActivity extends Activity {
         String expectedDay=dayForDate(scheduleDate);
         if(scheduleDate==null || expectedDay==null) {
             Toast.makeText(this,"Не удалось определить дату. Отправь фото с датой или днём недели ещё раз.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(scheduleDate.compareTo(isoDate(Calendar.getInstance()))<0) {
+            Toast.makeText(this,"Дата расписания уже прошла. Отправь актуальное фото.",Toast.LENGTH_LONG).show();
             return;
         }
         if(!expectedDay.equals(scheduleDay)) {
