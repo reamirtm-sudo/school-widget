@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
         ocrResult.setPadding(dp(12),dp(12),dp(12),dp(12)); ocrResult.setBackgroundColor(Color.WHITE);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2); rp.topMargin=dp(8); page.addView(ocrResult,rp);
         TextView editTitle=new TextView(this); editTitle.setText("Проверь расписание перед сохранением");
-        editTitle.setTextSize(18); editTitle.setTextColor(Color.BLACK); editTitle.setTypeface(null,1);
+        editTitle.setTextSize(18); editTitle.setTextColor(Color.BLACK); editTitle.setTypeface(null,Typeface.BOLD);
         editTitle.setPadding(0,dp(20),0,dp(6)); page.addView(editTitle);
         TextView format=new TextView(this); format.setText("Формат: День|Начало|Конец|Предмет|Кабинет");
         format.setTextSize(13); format.setTextColor(Color.DKGRAY); page.addView(format);
