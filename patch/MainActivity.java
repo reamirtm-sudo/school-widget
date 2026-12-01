@@ -7,7 +7,10 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Typeface;
 import android.graphics.Rect;
+import androidx.exifinterface.media.ExifInterface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -23,6 +26,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -33,12 +37,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final String PREFS="schedule_prefs", KEY="schedule";
-    private static final String SAMPLE="Ср|08:50|09:30|Английский язык|25\nСр|09:45|10:25|География|23\nСр|10:40|11:20|Литература|26\nСр|11:35|12:15|Биология|12\nСр|12:25|13:05|Алгебра|10";
+    private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date";
     private static final String[] START={"","08:00","08:50","09:45","10:40","11:35","12:25"};
     private static final String[] END={"","08:40","09:30","10:25","11:20","12:15","13:05"};
+    private static final String[] MON_START={"","08:35","09:25","10:15","11:05","11:55","12:40","13:30","14:25","15:20","16:05","16:50","17:35"};
+    private static final String[] MON_END={"","09:15","10:05","10:55","11:45","12:35","13:20","14:10","15:05","16:00","16:45","17:30","18:15"};
     private EditText editor;
     private TextView ocrResult, ocrStatus;
+    private String scheduleDate;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
 
     private static class Word {
@@ -53,7 +59,9 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle state) {
-        super.onCreate(state); buildScreen(); handleIncoming(getIntent());
+        super.onCreate(state);
+        scheduleDate=getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY_DATE,null);
+        buildScreen(); handleIncoming(getIntent());
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent); handleIncoming(intent);
@@ -61,12 +69,12 @@ public class MainActivity extends Activity {
     private void buildScreen() {
         getWindow().getDecorView().setBackgroundColor(Color.rgb(245,246,248));
         ScrollView scroll=new ScrollView(this);
-        LinearLayout page=new LinearLayout(this); page.setOrientation(1);
+        LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20),dp(24),dp(20),dp(20)); scroll.addView(page);
         TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
-        title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,1); page.addView(title);
+        title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,Typeface.BOLD); page.addView(title);
         TextView help=new TextView(this);
-        help.setText("Отправь фотографию расписания через «Поделиться» → «Расписание». Приложение распознаёт русский текст и попробует найти столбец 9А. Перед сохранением проверь результат.");
+        help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь дату, предметы, время и кабинеты: время подставляется по известным звонкам первой смены, а вторую смену нужно исправить вручную. Новое фото заменит предыдущее дневное расписание, старые уроки не будут переноситься на следующую неделю.");
         help.setTextSize(15); help.setTextColor(Color.DKGRAY); help.setPadding(0,dp(12),0,dp(12)); page.addView(help);
         ocrStatus=new TextView(this); ocrStatus.setText("Ожидаю фотографию расписания…");
         ocrStatus.setTextColor(Color.rgb(190,95,20)); page.addView(ocrStatus);
@@ -75,13 +83,13 @@ public class MainActivity extends Activity {
         ocrResult.setPadding(dp(12),dp(12),dp(12),dp(12)); ocrResult.setBackgroundColor(Color.WHITE);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2); rp.topMargin=dp(8); page.addView(ocrResult,rp);
         TextView editTitle=new TextView(this); editTitle.setText("Проверь расписание перед сохранением");
-        editTitle.setTextSize(18); editTitle.setTextColor(Color.BLACK); editTitle.setTypeface(null,1);
+        editTitle.setTextSize(18); editTitle.setTextColor(Color.BLACK); editTitle.setTypeface(null,Typeface.BOLD);
         editTitle.setPadding(0,dp(20),0,dp(6)); page.addView(editTitle);
         TextView format=new TextView(this); format.setText("Формат: День|Начало|Конец|Предмет|Кабинет");
         format.setTextSize(13); format.setTextColor(Color.DKGRAY); page.addView(format);
         editor=new EditText(this); editor.setGravity(Gravity.TOP|Gravity.START); editor.setMinLines(8);
         editor.setTextSize(14); editor.setPadding(dp(12),dp(12),dp(12),dp(12)); editor.setBackgroundColor(Color.WHITE);
-        editor.setText(getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,SAMPLE));
+        editor.setText(getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,""));
         LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,-2); ep.topMargin=dp(8); page.addView(editor,ep);
         Button save=new Button(this); save.setText("Сохранить расписание"); page.addView(save);
         save.setOnClickListener(v -> saveSchedule());
@@ -90,41 +98,129 @@ public class MainActivity extends Activity {
     private void handleIncoming(Intent intent) {
         if(intent==null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0) {
+            uri=intent.getClipData().getItemAt(0).getUri();
+        }
         if(uri==null) { ocrStatus.setText("Не удалось получить фото. Отправь его ещё раз."); return; }
-        ocrStatus.setText("Загружаю русскую OCR-модель…");
+        final Uri imageUri=uri;
+        ocrStatus.setText("Подготавливаю фото и запускаю распознавание…");
         worker.execute(() -> {
+            Bitmap bitmap=null;
             try {
-                Bitmap bitmap;
-                try(InputStream in=getContentResolver().openInputStream(uri)){bitmap=BitmapFactory.decodeStream(in);}
-                if(bitmap==null) throw new Exception("Не удалось открыть изображение");
+                bitmap=loadBitmap(imageUri);
                 TessBaseAPI tess=new TessBaseAPI();
                 File dataDir=new File(getFilesDir(),"tesseract");
                 File tessdata=new File(dataDir,"tessdata");
                 if(!tessdata.exists() && !tessdata.mkdirs()) throw new Exception("Не удалось подготовить OCR");
                 copyAsset("tessdata/rus.traineddata",new File(tessdata,"rus.traineddata"));
-                if(!tess.init(dataDir.getAbsolutePath(),"rus")) throw new Exception("Не удалось запустить русскую OCR-модель");
-                tess.setImage(bitmap);
-                String all=tess.getUTF8Text();
-                List<Word> words=new ArrayList<>();
-                ResultIterator it=tess.getResultIterator();
-                if(it!=null){
-                    it.begin();
-                    do {
-                        String word=it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD);
-                        Rect box=it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD);
-                        if(word!=null && box!=null) words.add(new Word(word.trim(),new Rect(box)));
-                    } while(it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD));
-                    it.delete();
+
+                String all;
+                String day;
+                String dateIso;
+                List<String> selected;
+                boolean ready=false;
+                try {
+                    if(!tess.init(dataDir.getAbsolutePath(),"rus")) throw new Exception("Не удалось запустить русскую OCR-модель");
+                    ready=true;
+                    tess.setImage(bitmap);
+                    all=tess.getUTF8Text();
+                    day=detectDay(all);
+                    dateIso=detectScheduleDate(all,day);
+                    String dateDay=dayForDate(dateIso);
+                    if(dateDay!=null) day=dateDay;
+                    selected=extract9A(bitmap,readWords(tess),dataDir,day);
+                } finally {
+                    if(ready) tess.end();
                 }
-                tess.end();
-                List<String> selected=extract9A(bitmap,words,dataDir,detectDay(all));
-                bitmap.recycle();
-                runOnUiThread(() -> showResult(all,selected));
+
+                // A sparse-text pass can recover short class headers hidden by table borders.
+                if(selected.isEmpty()) {
+                    TessBaseAPI sparse=new TessBaseAPI();
+                    boolean sparseReady=false;
+                    try {
+                        if(sparse.init(dataDir.getAbsolutePath(),"rus")) {
+                            sparseReady=true;
+                            sparse.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
+                            sparse.setImage(bitmap);
+                            String sparseText=sparse.getUTF8Text();
+                            String sparseDay=day==null?detectDay(sparseText):day;
+                            if(dateIso==null) {
+                                dateIso=detectScheduleDate(sparseText,sparseDay);
+                                String dateDay=dayForDate(dateIso);
+                                if(dateDay!=null) sparseDay=dateDay;
+                            }
+                            List<String> alternate=extract9A(bitmap,readWords(sparse),dataDir,sparseDay);
+                            if(!alternate.isEmpty()) selected=alternate;
+                            if((all==null || all.trim().isEmpty()) && sparseText!=null) all=sparseText;
+                        }
+                    } finally {
+                        if(sparseReady) sparse.end();
+                    }
+                }
+
+                final String finalText=all;
+                final List<String> finalSelection=selected;
+                final String finalDate=dateIso;
+                runOnUiThread(() -> showResult(finalText,finalSelection,finalDate));
             } catch(Exception e) {
-                runOnUiThread(() -> ocrStatus.setText("Ошибка OCR: "+e.getMessage()));
+                runOnUiThread(() -> ocrStatus.setText(getString(R.string.ocr_error,e.getMessage())));
+            } finally {
+                if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
             }
         });
     }
+
+    private Bitmap loadBitmap(Uri uri) throws Exception {
+        BitmapFactory.Options bounds=new BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        try(InputStream in=getContentResolver().openInputStream(uri)) {
+            if(in==null) throw new Exception("Не удалось открыть фото");
+            BitmapFactory.decodeStream(in,null,bounds);
+        }
+        if(bounds.outWidth<=0 || bounds.outHeight<=0) throw new Exception("Файл не является изображением");
+        int sample=1;
+        while(Math.max(bounds.outWidth,bounds.outHeight)/sample>2600) sample*=2;
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inSampleSize=sample;
+        Bitmap bitmap;
+        try(InputStream in=getContentResolver().openInputStream(uri)) {
+            if(in==null) throw new Exception("Не удалось открыть фото");
+            bitmap=BitmapFactory.decodeStream(in,null,options);
+        }
+        if(bitmap==null) throw new Exception("Не удалось декодировать фото");
+
+        int orientation=ExifInterface.ORIENTATION_NORMAL;
+        try(InputStream in=getContentResolver().openInputStream(uri)) {
+            if(in!=null) orientation=new ExifInterface(in).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);
+        }
+        Matrix matrix=new Matrix();
+        if(orientation==ExifInterface.ORIENTATION_ROTATE_90) matrix.postRotate(90f);
+        else if(orientation==ExifInterface.ORIENTATION_ROTATE_180) matrix.postRotate(180f);
+        else if(orientation==ExifInterface.ORIENTATION_ROTATE_270) matrix.postRotate(270f);
+        if(matrix.isIdentity()) return bitmap;
+        Bitmap rotated=Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),matrix,true);
+        if(rotated!=bitmap) bitmap.recycle();
+        return rotated;
+    }
+
+    private List<Word> readWords(TessBaseAPI tess) {
+        List<Word> words=new ArrayList<>();
+        ResultIterator it=tess.getResultIterator();
+        if(it==null) return words;
+        try {
+            it.begin();
+            do {
+                String word=it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD);
+                Rect box=it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD);
+                if(word!=null && box!=null) words.add(new Word(word.trim(),new Rect(box)));
+            } while(it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD));
+        } finally {
+            it.delete();
+        }
+        return words;
+    }
+
     private void copyAsset(String name,File target) throws Exception {
         try(InputStream in=getAssets().open(name)) {
             int assetSize=in.available();
@@ -139,16 +235,93 @@ public class MainActivity extends Activity {
             if(target.length()!=assetSize) throw new Exception("Русская OCR-модель скопировалась не полностью");
         }
     }
-    private void showResult(String all,List<String> selected) {
+    private void showResult(String all,List<String> selected,String dateIso) {
+        scheduleDate=dateIso;
         if(selected.isEmpty()) {
-            ocrStatus.setText("Русский текст распознан, но столбец 9А не удалось определить надёжно. Ничего автоматически не сохранено.");
+            ocrStatus.setText("Не удалось надёжно найти столбец 9А. Ничего не сохранено.");
             ocrResult.setText(all==null || all.trim().isEmpty() ? "На фото не найден текст." : all);
         } else {
-            ocrStatus.setText("Найден столбец 9А. Проверь уроки и нажми «Сохранить расписание».");
-            ocrResult.setText("Найден столбец 9А:\n"+String.join("\n",selected));
+            boolean needsCorrection=false;
+            for(String row:selected) {
+                String[] p=row.split("\\|",-1);
+                if(p.length!=5 || "?".equals(p[0]) || p[1].trim().isEmpty() || p[2].trim().isEmpty()) {
+                    needsCorrection=true; break;
+                }
+            }
+            String dateLabel=formatDateForUi(dateIso);
+            ocrStatus.setText(needsCorrection
+                    ? "Найден столбец 9А · "+dateLabel+". Исправь день и пустое время, затем сохрани."
+                    : "Найден столбец 9А · "+dateLabel+". Сверь время со своей сменой и проверь предметы.");
+            ocrResult.setText(getString(R.string.ocr_result_format,getString(R.string.ocr_recognized_title),String.join("\n",selected)));
             editor.setText(String.join("\n",selected));
         }
     }
+
+    private String detectScheduleDate(String text,String day) {
+        Calendar today=Calendar.getInstance();
+        today.set(Calendar.HOUR_OF_DAY,0);
+        today.set(Calendar.MINUTE,0);
+        today.set(Calendar.SECOND,0);
+        today.set(Calendar.MILLISECOND,0);
+        String[] months={"января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"};
+        if(text!=null) {
+            Matcher matcher=Pattern.compile("(?iu)\\b(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\\b").matcher(text.toLowerCase(new Locale("ru")));
+            if(matcher.find()) {
+                int dateDay=Integer.parseInt(matcher.group(1));
+                int month=-1;
+                for(int i=0;i<months.length;i++) if(months[i].equals(matcher.group(2))) {month=i;break;}
+                if(month>=0) {
+                    Calendar candidate=(Calendar)today.clone();
+                    candidate.set(Calendar.DAY_OF_MONTH,1);
+                    candidate.set(Calendar.MONTH,month);
+                    candidate.set(Calendar.DAY_OF_MONTH,dateDay);
+                    if(candidate.get(Calendar.MONTH)==month && candidate.get(Calendar.DAY_OF_MONTH)==dateDay) {
+                        while(candidate.before(today)) candidate.add(Calendar.YEAR,1);
+                        return isoDate(candidate);
+                    }
+                }
+            }
+        }
+        if(day==null) return null;
+        Calendar candidate=(Calendar)today.clone();
+        for(int i=0;i<=7;i++) {
+            if(day.equals(dayName(candidate))) return isoDate(candidate);
+            candidate.add(Calendar.DAY_OF_YEAR,1);
+        }
+        return null;
+    }
+
+    private String isoDate(Calendar date) {
+        return String.format(Locale.US,"%04d-%02d-%02d",
+                date.get(Calendar.YEAR),date.get(Calendar.MONTH)+1,date.get(Calendar.DAY_OF_MONTH));
+    }
+
+    private String dayName(Calendar date) {
+        String[] days={"Вс","Пн","Вт","Ср","Чт","Пт","Сб"};
+        return days[date.get(Calendar.DAY_OF_WEEK)-1];
+    }
+
+    private String dayForDate(String iso) {
+        if(iso==null || !iso.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
+        try {
+            String[] p=iso.split("-");
+            Calendar date=Calendar.getInstance();
+            date.clear();
+            date.set(Integer.parseInt(p[0]),Integer.parseInt(p[1])-1,Integer.parseInt(p[2]));
+            if(date.get(Calendar.MONTH)!=Integer.parseInt(p[1])-1 || date.get(Calendar.DAY_OF_MONTH)!=Integer.parseInt(p[2])) return null;
+            return dayName(date);
+        } catch(Exception ignored) { return null; }
+    }
+
+    private String formatDateForUi(String iso) {
+        if(iso==null) return "дата не определена";
+        try {
+            String[] p=iso.split("-");
+            return String.format(Locale.US,"%02d.%02d.%04d",
+                    Integer.parseInt(p[2]),Integer.parseInt(p[1]),Integer.parseInt(p[0]));
+        } catch(Exception ignored) { return iso; }
+    }
+
     private List<OLine> makeLines(List<Word> words) {
         Collections.sort(words,Comparator.comparingDouble(Word::y).thenComparingDouble(Word::x));
         List<OLine> lines=new ArrayList<>();
@@ -166,7 +339,8 @@ public class MainActivity extends Activity {
         Collections.sort(lines,Comparator.comparingDouble(l->l.y));
         return lines;
     }
-    private String norm(String s){return s.toUpperCase(new Locale("ru")).replace('А','A').replace('Б','B').replace('В','B').replace('Г','G').replaceAll("[^0-9A-Z]","");}
+    private String norm(String s){return s.toUpperCase(new Locale("ru")).replace('А','A').replace('Б','B').replace('В','B').replace('Г','G').replaceAll("[^0-9A-ZА-Я]","");}
+    private boolean isNineToken(String value){return "9".equals(value) || "З".equals(value);}
     private String detectDay(String text) {
         if(text==null) return null;
         String s=text.toLowerCase(new Locale("ru"));
@@ -241,7 +415,10 @@ public class MainActivity extends Activity {
         if(s.contains("геометр")) return "Геометрия";
         if(s.equals("изо")) return "ИЗО";
         if(s.contains("сочинен")) return "Сочинение";
-        return null;
+        String cleaned=raw.replaceAll("\\d{1,2}(?:/\\d{1,2})?$","").trim();
+        cleaned=cleaned.replaceAll("[^\\p{L} .-]","").replaceAll("\\s+"," ").trim();
+        if(cleaned.replaceAll("[^\\p{L}]","").length()<2) return null;
+        return cleaned.substring(0,1).toUpperCase(new Locale("ru"))+cleaned.substring(1);
     }
 
     private List<String> extract9A(Bitmap bitmap,List<Word> words,File dataDir,String day) throws Exception {
@@ -256,7 +433,7 @@ public class MainActivity extends Activity {
                 if(n.equals("9A")) {
                     header=line; target=w; break;
                 }
-                if(n.equals("9") && i+1<line.words.size() && norm(line.words.get(i+1).text).equals("A")) {
+                if(isNineToken(n) && i+1<line.words.size() && norm(line.words.get(i+1).text).equals("A")) {
                     Word next=line.words.get(i+1);
                     Rect combined=new Rect(w.box);
                     combined.union(next.box);
@@ -270,7 +447,7 @@ public class MainActivity extends Activity {
             List<Word> allWords=new ArrayList<>();
             for(OLine line:lines) allWords.addAll(line.words);
             for(Word digit:allWords) {
-                if(!norm(digit.text).equals("9")) continue;
+                if(!isNineToken(norm(digit.text))) continue;
                 Word nearest=null;
                 float best=Float.MAX_VALUE;
                 for(Word letter:allWords) {
@@ -289,6 +466,41 @@ public class MainActivity extends Activity {
                     for(OLine line:lines) if(line.words.contains(digit) || line.words.contains(nearest)) { header=line; break; }
                     break;
                 }
+            }
+        }
+        // If OCR misses the 9A label, locate the neighboring 9B header and
+        // take the immediately preceding table column. This avoids mistaking 11A for 9A.
+        if(target==null) {
+            for(OLine line:lines) {
+                for(int i=0;i<line.words.size();i++) {
+                    Word label=line.words.get(i);
+                    String n=norm(label.text);
+                    Rect labelBox=new Rect(label.box);
+                    boolean is9B="9B".equals(n);
+                    if(!is9B && "9".equals(n) && i+1<line.words.size()
+                            && "B".equals(norm(line.words.get(i+1).text))) {
+                        labelBox.union(line.words.get(i+1).box);
+                        is9B=true;
+                    }
+                    if(!is9B) continue;
+
+                    int labelCenter=Math.round(labelBox.exactCenterX());
+                    int headerTop=Math.min(bitmap.getHeight()-2,labelBox.bottom+4);
+                    int headerScan=Math.min(260,bitmap.getHeight()-headerTop-1);
+                    if(headerScan<20) continue;
+
+                    int nineBLeft=findVerticalGridLine(bitmap,labelCenter,-1,headerTop,headerScan);
+                    int nineBRight=findVerticalGridLine(bitmap,labelCenter,1,headerTop,headerScan);
+                    if(nineBLeft<0 || nineBRight<0 || nineBRight-nineBLeft<45) continue;
+                    int nineALeft=findVerticalGridLine(bitmap,nineBLeft-2,-1,headerTop,headerScan);
+                    if(nineALeft<0 || nineBLeft-nineALeft<45) continue;
+
+                    Rect adjacent=new Rect(nineALeft,labelBox.top,nineBLeft,labelBox.bottom);
+                    target=new Word("9A",adjacent);
+                    header=line;
+                    break;
+                }
+                if(target!=null) break;
             }
         }
         if(header==null || target==null) return Collections.emptyList();
@@ -313,7 +525,12 @@ public class MainActivity extends Activity {
             int rows=Math.min(8,borders.size()-1);
             for(int i=0;i<rows;i++) {
                 int rowNumber=i+1;
-                if(rowNumber>=START.length) continue;
+                String lessonStart=null, lessonEnd=null;
+                if("Пн".equals(day) && rowNumber<MON_START.length) {
+                    lessonStart=MON_START[rowNumber]; lessonEnd=MON_END[rowNumber];
+                } else if(!"Пн".equals(day) && rowNumber<START.length) {
+                    lessonStart=START[rowNumber]; lessonEnd=END[rowNumber];
+                }
                 int y1=borders.get(i), y2=borders.get(i+1);
                 int cropLeft=left+2, cropTop=y1+2;
                 int cropWidth=right-left-4, cropHeight=y2-y1-4;
@@ -323,8 +540,9 @@ public class MainActivity extends Activity {
                 crop.recycle();
                 cellOcr.setImage(scaled);
                 String recognized=cellOcr.getUTF8Text();
+                int confidence=cellOcr.meanConfidence();
                 scaled.recycle();
-                if(recognized==null) continue;
+                if(recognized==null || confidence<35) continue;
                 String raw=recognized.replaceAll("[|\\[\\](){},;_~!?]", " ").replaceAll("\\s+"," ").trim();
                 if(raw.isEmpty() || raw.matches("[-—–. ]+")) continue;
 
@@ -337,7 +555,7 @@ public class MainActivity extends Activity {
                 }
                 String subject=normaliseSubject(raw);
                 if(subject==null) continue;
-                output.add(day+"|"+START[rowNumber]+"|"+END[rowNumber]+"|"+subject+"|"+cabinet);
+                output.add(day+"|"+(lessonStart==null?"":lessonStart)+"|"+(lessonEnd==null?"":lessonEnd)+"|"+subject+"|"+cabinet);
             }
         } finally {
             cellOcr.end();
@@ -346,11 +564,40 @@ public class MainActivity extends Activity {
     }
     private void saveSchedule() {
         String value=editor.getText().toString().trim();
-        if(value.isEmpty()) { Toast.makeText(this,"Добавь хотя бы один урок",Toast.LENGTH_SHORT).show(); return; }
-        getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString(KEY,value).apply();
+        String error=ScheduleValidator.validate(value);
+        if(error!=null) { Toast.makeText(this,error,Toast.LENGTH_LONG).show(); return; }
+
+        String[] rows=value.split("\\r?\\n");
+        String scheduleDay=null;
+        for(String row:rows) {
+            if(row.trim().isEmpty()) continue;
+            String rowDay=ScheduleValidator.canonicalDay(row.split("\\|",-1)[0]);
+            if(scheduleDay==null) scheduleDay=rowDay;
+            else if(!scheduleDay.equals(rowDay)) {
+                Toast.makeText(this,"В одной фотографии должно быть расписание только на один день.",Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+
+        if(scheduleDate==null) scheduleDate=detectScheduleDate("",scheduleDay);
+        String expectedDay=dayForDate(scheduleDate);
+        if(scheduleDate==null || expectedDay==null) {
+            Toast.makeText(this,"Не удалось определить дату. Отправь фото с датой или днём недели ещё раз.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(!expectedDay.equals(scheduleDay)) {
+            Toast.makeText(this,"День в строках не совпадает с датой "+formatDateForUi(scheduleDate)+". Исправь день.",Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        if(!prefs.edit().putString(KEY,value).putString(KEY_DATE,scheduleDate).commit()) {
+            Toast.makeText(this,"Не удалось сохранить расписание",Toast.LENGTH_LONG).show(); return;
+        }
         AppWidgetManager manager=AppWidgetManager.getInstance(this);
-        manager.updateAppWidget(new ComponentName(this,ScheduleWidgetProvider.class),ScheduleWidgetProvider.buildViews(this,manager));
-        Toast.makeText(this,"Расписание сохранено",Toast.LENGTH_SHORT).show();
+        int[] ids=manager.getAppWidgetIds(new ComponentName(this,ScheduleWidgetProvider.class));
+        for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager));
+        Toast.makeText(this,"Расписание на "+formatDateForUi(scheduleDate)+" сохранено",Toast.LENGTH_SHORT).show();
     }
     @Override protected void onDestroy() { worker.shutdown(); super.onDestroy(); }
     private int dp(int value) { return (int)(value*getResources().getDisplayMetrics().density+0.5f); }

@@ -1,5 +1,9 @@
 name: Build School Widget APK
 
+concurrency:
+  group: school-widget-apk
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
@@ -25,6 +29,12 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: school-widget-debug-keystore-v1
+
       - name: Install Android SDK packages
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
@@ -41,12 +51,34 @@ jobs:
           SETTINGS=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1)
           PROJECT_DIR=$(dirname "$SETTINGS")
           cp patch/MainActivity.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/MainActivity.java"
+          cp patch/ScheduleWidgetProvider.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/ScheduleWidgetProvider.java"
+          cp patch/ScheduleValidator.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/ScheduleValidator.java"
+          mkdir -p "$PROJECT_DIR/app/src/test/java/ru/schoolwidget"
+          cp patch/ScheduleValidatorTest.java "$PROJECT_DIR/app/src/test/java/ru/schoolwidget/ScheduleValidatorTest.java"
           cp patch/app-build.gradle "$PROJECT_DIR/app/build.gradle"
           cp patch/AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
           cp patch/settings.gradle "$PROJECT_DIR/settings.gradle"
+          cp patch/strings.xml "$PROJECT_DIR/app/src/main/res/values/strings.xml"
+          cp patch/ic_schedule_app.xml "$PROJECT_DIR/app/src/main/res/drawable/ic_schedule_app.xml"
           mkdir -p "$PROJECT_DIR/app/src/main/assets/tessdata"
           curl -L --fail --retry 3 "https://github.com/tesseract-ocr/tessdata/raw/3.04.00/rus.traineddata" -o "$PROJECT_DIR/app/src/main/assets/tessdata/rus.traineddata"
+          mkdir -p "$PROJECT_DIR/app/src/main/res/layout" "$PROJECT_DIR/app/src/main/res/drawable" "$PROJECT_DIR/app/src/main/res/xml"
+          cp patch/widget_schedule.xml "$PROJECT_DIR/app/src/main/res/layout/widget_schedule.xml"
+          cp patch/widget_bg.xml "$PROJECT_DIR/app/src/main/res/drawable/widget_bg.xml"
+          cp patch/more_bg.xml "$PROJECT_DIR/app/src/main/res/drawable/more_bg.xml"
+          cp patch/widget_accent.xml "$PROJECT_DIR/app/src/main/res/drawable/widget_accent.xml"
+          cp patch/schedule_widget_info.xml "$PROJECT_DIR/app/src/main/res/xml/schedule_widget_info.xml"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Run unit tests
+        run: gradle -p "$PROJECT_DIR" testDebugUnitTest
+
+      - name: Run Android lint
+        run: |
+          gradle -p "$PROJECT_DIR" lintDebug || {
+            cat "$PROJECT_DIR/app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt" || true
+            exit 1
+          }
 
       - name: Build APK
         run: gradle -p "$PROJECT_DIR" assembleDebug
