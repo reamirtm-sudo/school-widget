@@ -7,7 +7,7 @@
     android:padding="10dp"
     android:background="@drawable/widget_bg">
 
-    <View
+    <TextView
         android:layout_width="4dp"
         android:layout_height="match_parent"
         android:background="@drawable/widget_accent" />
