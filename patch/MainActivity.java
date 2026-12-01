@@ -222,11 +222,20 @@ public class MainActivity extends Activity {
     }
     private void showResult(String all,List<String> selected) {
         if(selected.isEmpty()) {
-            ocrStatus.setText("Русский текст распознан, но столбец 9А не удалось определить надёжно. Ничего автоматически не сохранено.");
+            ocrStatus.setText("Не удалось надёжно найти столбец 9А. Ничего не сохранено.");
             ocrResult.setText(all==null || all.trim().isEmpty() ? "На фото не найден текст." : all);
         } else {
-            ocrStatus.setText("Найден столбец 9А. Проверь уроки и нажми «Сохранить расписание».");
-            ocrResult.setText("Найден столбец 9А:\n"+String.join("\n",selected));
+            boolean needsCorrection=false;
+            for(String row:selected) {
+                String[] p=row.split("\\|",-1);
+                if(p.length!=5 || "?".equals(p[0]) || p[1].trim().isEmpty() || p[2].trim().isEmpty()) {
+                    needsCorrection=true; break;
+                }
+            }
+            ocrStatus.setText(needsCorrection
+                    ? "Столбец 9А найден. Исправь день и пустое время в строках, затем сохрани."
+                    : "Столбец 9А найден. Проверь предметы и кабинеты, затем сохрани.");
+            ocrResult.setText("Распознано для 9А:\n"+String.join("\n",selected));
             editor.setText(String.join("\n",selected));
         }
     }
