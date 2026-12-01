@@ -1,6 +1,7 @@
 package ru.schoolwidget;
 
 import android.app.Activity;
+import android.app.DatePickerDialog;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
     private static final String[] MON_END={"08:30","09:15","10:05","10:55","11:45","12:35","13:20","14:10","15:05","16:00","16:45","17:30","18:15"};
     private EditText editor;
     private TextView ocrResult, ocrStatus;
+    private Button dateButton;
     private String scheduleDate;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private Future<?> ocrTask;
@@ -80,6 +82,10 @@ public class MainActivity extends Activity {
         TextView help=new TextView(this);
         help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь дату, предметы, время и кабинеты: время подставляется по известным звонкам первой смены, а вторую смену нужно исправить вручную. Новое фото заменит предыдущее дневное расписание, старые уроки не будут переноситься на следующую неделю.");
         help.setTextSize(15); help.setTextColor(Color.DKGRAY); help.setPadding(0,dp(12),0,dp(12)); page.addView(help);
+        dateButton=new Button(this);
+        dateButton.setText(scheduleDate==null ? "Выбрать дату расписания" : "Дата: "+formatDateForUi(scheduleDate));
+        dateButton.setOnClickListener(v -> chooseScheduleDate());
+        page.addView(dateButton);
         ocrStatus=new TextView(this); ocrStatus.setText("Ожидаю фотографию расписания…");
         ocrStatus.setTextColor(Color.rgb(190,95,20)); page.addView(ocrStatus);
         ocrResult=new TextView(this); ocrResult.setText("Распознанные уроки появятся здесь.");
@@ -115,6 +121,8 @@ public class MainActivity extends Activity {
         }
         if(uri==null) { ocrStatus.setText("Не удалось получить фото. Отправь его ещё раз."); return; }
         final Uri imageUri=uri;
+        scheduleDate=null;
+        if(dateButton!=null) dateButton.setText("Выбрать дату расписания");
         final int requestId=++ocrRequestId;
         if(ocrTask!=null) ocrTask.cancel(true);
         editor.setText("");
@@ -257,6 +265,7 @@ public class MainActivity extends Activity {
     }
     private void showResult(String all,List<String> selected,String dateIso) {
         scheduleDate=dateIso;
+        updateDateButton();
         if(selected.isEmpty()) {
             ocrStatus.setText("Не удалось надёжно найти столбец 9А. Ничего не сохранено.");
             ocrResult.setText(all==null || all.trim().isEmpty() ? "На фото не найден текст." : all);
@@ -275,6 +284,35 @@ public class MainActivity extends Activity {
             ocrResult.setText(getString(R.string.ocr_result_format,getString(R.string.ocr_recognized_title),String.join("\n",selected)));
             editor.setText(String.join("\n",selected));
         }
+    }
+
+    private void updateDateButton() {
+        if(dateButton!=null) dateButton.setText(scheduleDate==null
+                ? "Выбрать дату расписания" : "Дата: "+formatDateForUi(scheduleDate));
+    }
+
+    private void chooseScheduleDate() {
+        Calendar initial=Calendar.getInstance();
+        if(scheduleDate!=null) {
+            try {
+                String[] parts=scheduleDate.split("-");
+                initial.set(Integer.parseInt(parts[0]),Integer.parseInt(parts[1])-1,Integer.parseInt(parts[2]));
+            } catch(Exception ignored) { }
+        }
+        DatePickerDialog dialog=new DatePickerDialog(this,(view,year,month,dayOfMonth) -> {
+            Calendar chosen=Calendar.getInstance();
+            chosen.clear();
+            chosen.set(year,month,dayOfMonth);
+            scheduleDate=isoDate(chosen);
+            updateDateButton();
+        },initial.get(Calendar.YEAR),initial.get(Calendar.MONTH),initial.get(Calendar.DAY_OF_MONTH));
+        Calendar today=Calendar.getInstance();
+        today.set(Calendar.HOUR_OF_DAY,0);
+        today.set(Calendar.MINUTE,0);
+        today.set(Calendar.SECOND,0);
+        today.set(Calendar.MILLISECOND,0);
+        dialog.getDatePicker().setMinDate(today.getTimeInMillis());
+        dialog.show();
     }
 
     private String detectScheduleDate(String text,String day) {
