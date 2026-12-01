@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Расписание 9А</string>
+    <string name="app_name">School Widget</string>
     <string name="widget_description">Текущий и следующий урок с обратным отсчётом</string>
     <string name="widget_next_lesson">СЛЕДУЮЩИЙ УРОК</string>
     <string name="widget_sample_subject">Предмет</string>
