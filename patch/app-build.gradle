@@ -6,10 +6,10 @@ android {
     namespace 'ru.schoolwidget'
     compileSdk 36
     defaultConfig {
-        applicationId 'ru.schoolwidget'
+        applicationId 'ru.schoolwidget.ocr'
         minSdk 26
         targetSdk 36
-        versionCode 3
+        versionCode 1
         versionName '1.2'
     }
 }
