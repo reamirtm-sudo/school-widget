@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,12 +41,14 @@ public class MainActivity extends Activity {
     private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date";
     private static final String[] START={"","08:00","08:50","09:45","10:40","11:35","12:25"};
     private static final String[] END={"","08:40","09:30","10:25","11:20","12:15","13:05"};
-    private static final String[] MON_START={"","08:35","09:25","10:15","11:05","11:55","12:40","13:30","14:25","15:20","16:05","16:50","17:35"};
-    private static final String[] MON_END={"","09:15","10:05","10:55","11:45","12:35","13:20","14:10","15:05","16:00","16:45","17:30","18:15"};
+    private static final String[] MON_START={"08:00","08:35","09:25","10:15","11:05","11:55","12:40","13:30","14:25","15:20","16:05","16:50","17:35"};
+    private static final String[] MON_END={"08:30","09:15","10:05","10:55","11:45","12:35","13:20","14:10","15:05","16:00","16:45","17:30","18:15"};
     private EditText editor;
     private TextView ocrResult, ocrStatus;
     private String scheduleDate;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private Future<?> ocrTask;
+    private int ocrRequestId=0;
 
     private static class Word {
         String text; Rect box;
@@ -97,15 +100,27 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
     private void handleIncoming(Intent intent) {
-        if(intent==null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
-        Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if(intent==null) return;
+        String action=intent.getAction();
+        if(!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        Uri uri=null;
+        if(Intent.ACTION_SEND.equals(action)) {
+            uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        } else {
+            ArrayList<Uri> shared=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if(shared!=null && !shared.isEmpty()) uri=shared.get(0);
+        }
         if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0) {
             uri=intent.getClipData().getItemAt(0).getUri();
         }
         if(uri==null) { ocrStatus.setText("Не удалось получить фото. Отправь его ещё раз."); return; }
         final Uri imageUri=uri;
+        final int requestId=++ocrRequestId;
+        if(ocrTask!=null) ocrTask.cancel(true);
+        editor.setText("");
+        ocrResult.setText("Распознаю новое фото…");
         ocrStatus.setText("Подготавливаю фото и запускаю распознавание…");
-        worker.execute(() -> {
+        ocrTask=worker.submit(() -> {
             Bitmap bitmap=null;
             try {
                 bitmap=loadBitmap(imageUri);
@@ -162,9 +177,13 @@ public class MainActivity extends Activity {
                 final String finalText=all;
                 final List<String> finalSelection=selected;
                 final String finalDate=dateIso;
-                runOnUiThread(() -> showResult(finalText,finalSelection,finalDate));
+                runOnUiThread(() -> {
+                    if(requestId==ocrRequestId && !isFinishing()) showResult(finalText,finalSelection,finalDate);
+                });
             } catch(Exception e) {
-                runOnUiThread(() -> ocrStatus.setText(getString(R.string.ocr_error,e.getMessage())));
+                runOnUiThread(() -> {
+                    if(requestId==ocrRequestId && !isFinishing()) ocrStatus.setText(getString(R.string.ocr_error,e.getMessage()));
+                });
             } finally {
                 if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
             }
@@ -264,28 +283,20 @@ public class MainActivity extends Activity {
         today.set(Calendar.MINUTE,0);
         today.set(Calendar.SECOND,0);
         today.set(Calendar.MILLISECOND,0);
-        String[] months={"января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"};
         if(text!=null) {
-            Matcher matcher=Pattern.compile("(?iu)\\b(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\\b").matcher(text.toLowerCase(new Locale("ru")));
-            if(matcher.find()) {
-                int dateDay=Integer.parseInt(matcher.group(1));
+            String lower=text.toLowerCase(new Locale("ru"));
+            String[] months={"января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"};
+            Matcher words=Pattern.compile("(?iu)\\b(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\\s+(\\d{4}))?\\b").matcher(lower);
+            if(words.find()) {
                 int month=-1;
-                for(int i=0;i<months.length;i++) if(months[i].equals(matcher.group(2))) {month=i;break;}
-                if(month>=0) {
-                    Calendar candidate=(Calendar)today.clone();
-                    candidate.set(Calendar.DAY_OF_MONTH,1);
-                    candidate.set(Calendar.MONTH,month);
-                    candidate.set(Calendar.DAY_OF_MONTH,dateDay);
-                    if(candidate.get(Calendar.MONTH)==month && candidate.get(Calendar.DAY_OF_MONTH)==dateDay) {
-                        if(day!=null && !day.equals(dayName(candidate))) {
-                            candidate.add(Calendar.YEAR,1);
-                            if(!day.equals(dayName(candidate))) return null;
-                        } else if(day==null && candidate.before(today)) {
-                            candidate.add(Calendar.YEAR,1);
-                        }
-                        return isoDate(candidate);
-                    }
-                }
+                for(int i=0;i<months.length;i++) if(months[i].equals(words.group(2))) {month=i;break;}
+                if(month>=0) return resolveDate(Integer.parseInt(words.group(1)),month,words.group(3),day,today);
+            }
+            Matcher numeric=Pattern.compile("(?<!\\d)(\\d{1,2})[./-](\\d{1,2})(?:[./-](\\d{2,4}))?(?!\\d)").matcher(lower);
+            if(numeric.find()) {
+                int dateDay=Integer.parseInt(numeric.group(1));
+                int month=Integer.parseInt(numeric.group(2))-1;
+                if(month>=0 && month<12) return resolveDate(dateDay,month,numeric.group(3),day,today);
             }
         }
         if(day==null) return null;
@@ -293,6 +304,27 @@ public class MainActivity extends Activity {
         for(int i=0;i<=7;i++) {
             if(day.equals(dayName(candidate))) return isoDate(candidate);
             candidate.add(Calendar.DAY_OF_YEAR,1);
+        }
+        return null;
+    }
+
+    private String resolveDate(int dateDay,int month,String yearText,String day,Calendar today) {
+        boolean explicitYear=yearText!=null;
+        int firstYear=explicitYear ? Integer.parseInt(yearText) : today.get(Calendar.YEAR);
+        if(explicitYear && yearText.length()==2) firstYear+=2000;
+        int lastYear=explicitYear ? firstYear : firstYear+2;
+        for(int year=firstYear;year<=lastYear;year++) {
+            Calendar candidate=(Calendar)today.clone();
+            candidate.clear();
+            candidate.setLenient(false);
+            candidate.set(year,month,dateDay,0,0,0);
+            try { candidate.getTime(); } catch(Exception invalid) { continue; }
+            if(day!=null && !day.equals(dayName(candidate))) {
+                if(explicitYear) return null;
+                continue;
+            }
+            if(!explicitYear && candidate.before(today)) continue;
+            return isoDate(candidate);
         }
         return null;
     }
@@ -357,6 +389,11 @@ public class MainActivity extends Activity {
         if(s.contains("пятница") || s.contains("пятницу")) return "Пт";
         if(s.contains("суббота") || s.contains("субботу")) return "Сб";
         if(s.contains("воскресенье")) return "Вс";
+        String[] shortDays={"пн","вт","ср","чт","пт","сб","вс"};
+        String[] canonical={"Пн","Вт","Ср","Чт","Пт","Сб","Вс"};
+        for(int i=0;i<shortDays.length;i++) {
+            if(Pattern.compile("(?iu)(?<![\\p{L}])"+shortDays[i]+"(?![\\p{L}])").matcher(s).find()) return canonical[i];
+        }
         return null;
     }
 
@@ -528,9 +565,10 @@ public class MainActivity extends Activity {
         cellOcr.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_LINE);
         List<String> output=new ArrayList<>();
         try {
-            int rows=Math.min(8,borders.size()-1);
+            int maxRows="Пн".equals(day) ? 13 : 6;
+            int rows=Math.min(maxRows,borders.size()-1);
             for(int i=0;i<rows;i++) {
-                int rowNumber=i+1;
+                int rowNumber="Пн".equals(day) ? i : i+1;
                 String lessonStart=null, lessonEnd=null;
                 if("Пн".equals(day) && rowNumber<MON_START.length) {
                     lessonStart=MON_START[rowNumber]; lessonEnd=MON_END[rowNumber];
@@ -609,6 +647,6 @@ public class MainActivity extends Activity {
         for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager));
         Toast.makeText(this,"Расписание на "+formatDateForUi(scheduleDate)+" сохранено",Toast.LENGTH_SHORT).show();
     }
-    @Override protected void onDestroy() { worker.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { ocrRequestId++; worker.shutdownNow(); super.onDestroy(); }
     private int dp(int value) { return (int)(value*getResources().getDisplayMetrics().density+0.5f); }
 }
