@@ -56,3 +56,13 @@ jobs:
         with:
           name: SchoolWidget-APK
           path: '**/build/outputs/apk/debug/*.apk'
+
+      - name: Package extracted project for source audit
+        run: zip -qr extracted-project-source.zip "$PROJECT_DIR"
+
+      - name: Upload extracted project source
+        uses: actions/upload-artifact@v4
+        with:
+          name: SchoolWidget-Source-Audit
+          path: extracted-project-source.zip
+          retention-days: 3
