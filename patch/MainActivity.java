@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
     }
 
     private List<String> extract9A(Bitmap bitmap,List<Word> words,File dataDir,String day) throws Exception {
-        if(day==null) return Collections.emptyList();
+        if(day==null) day="?"; // День можно указать вручную после распознавания
         List<OLine> lines=makeLines(words);
         OLine header=null;
         Word target=null;
@@ -264,6 +264,32 @@ public class MainActivity extends Activity {
                 }
             }
             if(target!=null) break;
+        }
+        // OCR sometimes places the digit and Cyrillic/Latin letter on separate lines.
+        if(target==null) {
+            List<Word> allWords=new ArrayList<>();
+            for(OLine line:lines) allWords.addAll(line.words);
+            for(Word digit:allWords) {
+                if(!norm(digit.text).equals("9")) continue;
+                Word nearest=null;
+                float best=Float.MAX_VALUE;
+                for(Word letter:allWords) {
+                    if(letter==digit || !norm(letter.text).equals("A")) continue;
+                    float dx=Math.abs(letter.x()-digit.x());
+                    float dy=Math.abs(letter.y()-digit.y());
+                    if(dy<=Math.max(45, digit.box.height()*2.5f) && dx<=Math.max(65, digit.box.width()*4f)) {
+                        float score=dy*1.5f+dx;
+                        if(score<best) { best=score; nearest=letter; }
+                    }
+                }
+                if(nearest!=null) {
+                    Rect combined=new Rect(digit.box);
+                    combined.union(nearest.box);
+                    target=new Word("9A",combined);
+                    for(OLine line:lines) if(line.words.contains(digit) || line.words.contains(nearest)) { header=line; break; }
+                    break;
+                }
+            }
         }
         if(header==null || target==null) return Collections.emptyList();
 
