@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -36,13 +37,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final String PREFS="schedule_prefs", KEY="schedule";
+    private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date";
     private static final String[] START={"","08:00","08:50","09:45","10:40","11:35","12:25"};
     private static final String[] END={"","08:40","09:30","10:25","11:20","12:15","13:05"};
     private static final String[] MON_START={"","08:35","09:25","10:15","11:05","11:55","12:40","13:30","14:25","15:20","16:05","16:50","17:35"};
     private static final String[] MON_END={"","09:15","10:05","10:55","11:45","12:35","13:20","14:10","15:05","16:00","16:45","17:30","18:15"};
     private EditText editor;
     private TextView ocrResult, ocrStatus;
+    private String scheduleDate;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
 
     private static class Word {
@@ -57,7 +59,9 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle state) {
-        super.onCreate(state); buildScreen(); handleIncoming(getIntent());
+        super.onCreate(state);
+        scheduleDate=getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY_DATE,null);
+        buildScreen(); handleIncoming(getIntent());
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent); handleIncoming(intent);
@@ -120,6 +124,9 @@ public class MainActivity extends Activity {
                     tess.setImage(bitmap);
                     all=tess.getUTF8Text();
                     day=detectDay(all);
+                    String dateIso=detectScheduleDate(all,day);
+                    String dateDay=dayForDate(dateIso);
+                    if(dateDay!=null) day=dateDay;
                     selected=extract9A(bitmap,readWords(tess),dataDir,day);
                 } finally {
                     if(ready) tess.end();
@@ -147,7 +154,8 @@ public class MainActivity extends Activity {
 
                 final String finalText=all;
                 final List<String> finalSelection=selected;
-                runOnUiThread(() -> showResult(finalText,finalSelection));
+                final String finalDate=dateIso;
+                runOnUiThread(() -> showResult(finalText,finalSelection,finalDate));
             } catch(Exception e) {
                 runOnUiThread(() -> ocrStatus.setText("Ошибка OCR: "+e.getMessage()));
             } finally {
@@ -221,7 +229,8 @@ public class MainActivity extends Activity {
             if(target.length()!=assetSize) throw new Exception("Русская OCR-модель скопировалась не полностью");
         }
     }
-    private void showResult(String all,List<String> selected) {
+    private void showResult(String all,List<String> selected,String dateIso) {
+        scheduleDate=dateIso;
         if(selected.isEmpty()) {
             ocrStatus.setText("Не удалось надёжно найти столбец 9А. Ничего не сохранено.");
             ocrResult.setText(all==null || all.trim().isEmpty() ? "На фото не найден текст." : all);
@@ -233,13 +242,80 @@ public class MainActivity extends Activity {
                     needsCorrection=true; break;
                 }
             }
+            String dateLabel=formatDateForUi(dateIso);
             ocrStatus.setText(needsCorrection
-                    ? "Столбец 9А найден. Исправь день и пустое время. Сверь время со своей сменой."
-                    : "Столбец 9А найден. Сверь время со своей сменой, проверь предметы и кабинеты.");
+                    ? "Найден столбец 9А · "+dateLabel+". Исправь день и пустое время, затем сохрани."
+                    : "Найден столбец 9А · "+dateLabel+". Сверь время со своей сменой и проверь предметы.");
             ocrResult.setText("Распознано для 9А:\n"+String.join("\n",selected));
             editor.setText(String.join("\n",selected));
         }
     }
+
+    private String detectScheduleDate(String text,String day) {
+        Calendar today=Calendar.getInstance();
+        today.set(Calendar.HOUR_OF_DAY,0);
+        today.set(Calendar.MINUTE,0);
+        today.set(Calendar.SECOND,0);
+        today.set(Calendar.MILLISECOND,0);
+        String[] months={"января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"};
+        if(text!=null) {
+            Matcher matcher=Pattern.compile("(?iu)\\b(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\\b").matcher(text.toLowerCase(new Locale("ru")));
+            if(matcher.find()) {
+                int dateDay=Integer.parseInt(matcher.group(1));
+                int month=-1;
+                for(int i=0;i<months.length;i++) if(months[i].equals(matcher.group(2))) {month=i;break;}
+                if(month>=0) {
+                    Calendar candidate=(Calendar)today.clone();
+                    candidate.set(Calendar.DAY_OF_MONTH,1);
+                    candidate.set(Calendar.MONTH,month);
+                    candidate.set(Calendar.DAY_OF_MONTH,dateDay);
+                    if(candidate.get(Calendar.MONTH)==month && candidate.get(Calendar.DAY_OF_MONTH)==dateDay) {
+                        while(candidate.before(today)) candidate.add(Calendar.YEAR,1);
+                        return isoDate(candidate);
+                    }
+                }
+            }
+        }
+        if(day==null) return null;
+        Calendar candidate=(Calendar)today.clone();
+        for(int i=0;i<=7;i++) {
+            if(day.equals(dayName(candidate))) return isoDate(candidate);
+            candidate.add(Calendar.DAY_OF_YEAR,1);
+        }
+        return null;
+    }
+
+    private String isoDate(Calendar date) {
+        return String.format(Locale.US,"%04d-%02d-%02d",
+                date.get(Calendar.YEAR),date.get(Calendar.MONTH)+1,date.get(Calendar.DAY_OF_MONTH));
+    }
+
+    private String dayName(Calendar date) {
+        String[] days={"Вс","Пн","Вт","Ср","Чт","Пт","Сб"};
+        return days[date.get(Calendar.DAY_OF_WEEK)-1];
+    }
+
+    private String dayForDate(String iso) {
+        if(iso==null || !iso.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
+        try {
+            String[] p=iso.split("-");
+            Calendar date=Calendar.getInstance();
+            date.clear();
+            date.set(Integer.parseInt(p[0]),Integer.parseInt(p[1])-1,Integer.parseInt(p[2]));
+            if(date.get(Calendar.MONTH)!=Integer.parseInt(p[1])-1 || date.get(Calendar.DAY_OF_MONTH)!=Integer.parseInt(p[2])) return null;
+            return dayName(date);
+        } catch(Exception ignored) { return null; }
+    }
+
+    private String formatDateForUi(String iso) {
+        if(iso==null) return "дата не определена";
+        try {
+            String[] p=iso.split("-");
+            return String.format(Locale.US,"%02d.%02d.%04d",
+                    Integer.parseInt(p[2]),Integer.parseInt(p[1]),Integer.parseInt(p[0]));
+        } catch(Exception ignored) { return iso; }
+    }
+
     private List<OLine> makeLines(List<Word> words) {
         Collections.sort(words,Comparator.comparingDouble(Word::y).thenComparingDouble(Word::x));
         List<OLine> lines=new ArrayList<>();
@@ -484,16 +560,38 @@ public class MainActivity extends Activity {
         String value=editor.getText().toString().trim();
         String error=ScheduleValidator.validate(value);
         if(error!=null) { Toast.makeText(this,error,Toast.LENGTH_LONG).show(); return; }
+
+        String[] rows=value.split("\\r?\\n");
+        String scheduleDay=null;
+        for(String row:rows) {
+            if(row.trim().isEmpty()) continue;
+            String rowDay=ScheduleValidator.canonicalDay(row.split("\\|",-1)[0]);
+            if(scheduleDay==null) scheduleDay=rowDay;
+            else if(!scheduleDay.equals(rowDay)) {
+                Toast.makeText(this,"В одной фотографии должно быть расписание только на один день.",Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+
+        if(scheduleDate==null) scheduleDate=detectScheduleDate("",scheduleDay);
+        String expectedDay=dayForDate(scheduleDate);
+        if(scheduleDate==null || expectedDay==null) {
+            Toast.makeText(this,"Не удалось определить дату. Отправь фото с датой или днём недели ещё раз.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(!expectedDay.equals(scheduleDay)) {
+            Toast.makeText(this,"День в строках не совпадает с датой "+formatDateForUi(scheduleDate)+". Исправь день.",Toast.LENGTH_LONG).show();
+            return;
+        }
+
         android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
-        String merged=ScheduleValidator.mergeByDay(prefs.getString(KEY,""),value);
-        if(!prefs.edit().putString(KEY,merged).commit()) {
+        if(!prefs.edit().putString(KEY,value).putString(KEY_DATE,scheduleDate).commit()) {
             Toast.makeText(this,"Не удалось сохранить расписание",Toast.LENGTH_LONG).show(); return;
         }
-        editor.setText(merged);
         AppWidgetManager manager=AppWidgetManager.getInstance(this);
         int[] ids=manager.getAppWidgetIds(new ComponentName(this,ScheduleWidgetProvider.class));
         for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager));
-        Toast.makeText(this,"Расписание сохранено",Toast.LENGTH_SHORT).show();
+        Toast.makeText(this,"Расписание на "+formatDateForUi(scheduleDate)+" сохранено",Toast.LENGTH_SHORT).show();
     }
     @Override protected void onDestroy() { worker.shutdown(); super.onDestroy(); }
     private int dp(int value) { return (int)(value*getResources().getDisplayMetrics().density+0.5f); }
