@@ -49,7 +49,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/widget_sample_room"
-            android:textColor="#FFFFE8C8"
+            android:textColor="#FFB7C7D8"
             android:textSize="12sp"
             android:maxLines="1"
             android:ellipsize="end" />
@@ -73,7 +73,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:text="@string/widget_sample_date"
-            android:textColor="#FFFFE8C8"
+            android:textColor="#FFB7C7D8"
             android:textSize="12sp"
             android:maxLines="1" />
     </LinearLayout>
