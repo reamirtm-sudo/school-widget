@@ -91,7 +91,7 @@ jobs:
       - name: Run Android lint
         run: |
           gradle -p "$PROJECT_DIR" lintDebug || {
-            cat "$PROJECT_DIR/app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt" || true
+            cat "$PROJECT_DIR/app/build/reports/lint-results-debug.txt" || true
             exit 1
           }
 
