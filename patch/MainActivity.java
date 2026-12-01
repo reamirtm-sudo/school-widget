@@ -116,6 +116,7 @@ public class MainActivity extends Activity {
 
                 String all;
                 String day;
+                String dateIso;
                 List<String> selected;
                 boolean ready=false;
                 try {
@@ -124,7 +125,7 @@ public class MainActivity extends Activity {
                     tess.setImage(bitmap);
                     all=tess.getUTF8Text();
                     day=detectDay(all);
-                    String dateIso=detectScheduleDate(all,day);
+                    dateIso=detectScheduleDate(all,day);
                     String dateDay=dayForDate(dateIso);
                     if(dateDay!=null) day=dateDay;
                     selected=extract9A(bitmap,readWords(tess),dataDir,day);
@@ -143,6 +144,11 @@ public class MainActivity extends Activity {
                             sparse.setImage(bitmap);
                             String sparseText=sparse.getUTF8Text();
                             String sparseDay=day==null?detectDay(sparseText):day;
+                            if(dateIso==null) {
+                                dateIso=detectScheduleDate(sparseText,sparseDay);
+                                String dateDay=dayForDate(dateIso);
+                                if(dateDay!=null) sparseDay=dateDay;
+                            }
                             List<String> alternate=extract9A(bitmap,readWords(sparse),dataDir,sparseDay);
                             if(!alternate.isEmpty()) selected=alternate;
                             if((all==null || all.trim().isEmpty()) && sparseText!=null) all=sparseText;
