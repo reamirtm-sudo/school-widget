@@ -51,6 +51,16 @@ jobs:
       - name: Build APK
         run: gradle -p "$PROJECT_DIR" assembleDebug
 
+
+      - name: Package expanded Android project for review
+        run: |
+          zip -qr expanded-source.zip "$PROJECT_DIR"
+      - name: Upload expanded source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Expanded-Android-Source
+          path: expanded-source.zip
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
