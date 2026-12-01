@@ -108,14 +108,8 @@ public class MainActivity extends Activity {
     private void handleIncoming(Intent intent) {
         if(intent==null) return;
         String action=intent.getAction();
-        if(!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
-        Uri uri=null;
-        if(Intent.ACTION_SEND.equals(action)) {
-            uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        } else {
-            ArrayList<Uri> shared=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-            if(shared!=null && !shared.isEmpty()) uri=shared.get(0);
-        }
+        if(!Intent.ACTION_SEND.equals(action)) return;
+        Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
         if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0) {
             uri=intent.getClipData().getItemAt(0).getUri();
         }
