@@ -64,6 +64,6 @@ public class ScheduleValidatorTest {
 
     @Test
     public void allowsSameTimeOnDifferentDays() {
-        assertNull(ScheduleValidator.validate("Пн|08:00|08:30|Математика|21\\nВт|08:00|08:40|Физика|22"));
+        assertNull(ScheduleValidator.validate("Пн|08:00|08:30|Математика|21\nВт|08:00|08:40|Физика|22"));
     }
 }
