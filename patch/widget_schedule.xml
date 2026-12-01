@@ -4,7 +4,7 @@
     android:layout_height="match_parent"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="10dp"
+    android:padding="11dp"
     android:background="@drawable/widget_bg">
 
     <TextView
@@ -15,18 +15,18 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.25"
+        android:layout_weight="1.2"
         android:orientation="vertical"
         android:gravity="center_vertical"
-        android:paddingStart="12dp"
-        android:paddingEnd="8dp">
+        android:paddingStart="11dp"
+        android:paddingEnd="7dp">
 
         <TextView
             android:id="@+id/next_label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/widget_next_lesson"
-            android:textColor="#FFFFE8C8"
+            android:textColor="#FF9DECE3"
             android:textStyle="bold"
             android:textSize="11sp"
             android:letterSpacing="0.05" />
@@ -39,7 +39,7 @@
             android:text="@string/widget_sample_subject"
             android:textColor="#FFFFFFFF"
             android:textStyle="bold"
-            android:textSize="20sp"
+            android:textSize="19sp"
             android:maxLines="2"
             android:ellipsize="end" />
 
@@ -61,7 +61,7 @@
             android:text="@string/widget_sample_time"
             android:textColor="#FFFFFFFF"
             android:textStyle="bold"
-            android:textSize="22sp"
+            android:textSize="21sp"
             android:maxLines="1"
             android:includeFontPadding="false" />
 
@@ -80,14 +80,14 @@
         android:id="@+id/more"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="0.9"
+        android:layout_weight="0.95"
         android:gravity="center_vertical"
         android:padding="11dp"
         android:background="@drawable/more_bg"
         android:text="@string/widget_sample_more"
         android:textColor="#FFFFFFFF"
         android:textSize="11sp"
-        android:lineSpacingExtra="4dp"
+        android:lineSpacingExtra="3dp"
         android:maxLines="7"
         android:ellipsize="end" />
 </LinearLayout>
