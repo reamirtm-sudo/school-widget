@@ -258,7 +258,7 @@ public class MainActivity extends Activity {
         return lines;
     }
     private String norm(String s){return s.toUpperCase(new Locale("ru")).replace('А','A').replace('Б','B').replace('В','B').replace('Г','G').replaceAll("[^0-9A-ZА-Я]","");}
-    private boolean isNineToken(String value){return "9".equals(value) || "И".equals(value) || "I".equals(value) || "З".equals(value);}
+    private boolean isNineToken(String value){return "9".equals(value) || "З".equals(value);}
     private String detectDay(String text) {
         if(text==null) return null;
         String s=text.toLowerCase(new Locale("ru"));
@@ -348,7 +348,7 @@ public class MainActivity extends Activity {
             for(int i=0;i<line.words.size();i++) {
                 Word w=line.words.get(i);
                 String n=norm(w.text);
-                if(n.equals("9A") || n.equals("ИА") || n.equals("IA")) {
+                if(n.equals("9A")) {
                     header=line; target=w; break;
                 }
                 if(isNineToken(n) && i+1<line.words.size() && norm(line.words.get(i+1).text).equals("A")) {
@@ -384,6 +384,41 @@ public class MainActivity extends Activity {
                     for(OLine line:lines) if(line.words.contains(digit) || line.words.contains(nearest)) { header=line; break; }
                     break;
                 }
+            }
+        }
+        // If OCR misses the 9A label, locate the neighboring 9B header and
+        // take the immediately preceding table column. This avoids mistaking 11A for 9A.
+        if(target==null) {
+            for(OLine line:lines) {
+                for(int i=0;i<line.words.size();i++) {
+                    Word label=line.words.get(i);
+                    String n=norm(label.text);
+                    Rect labelBox=new Rect(label.box);
+                    boolean is9B="9B".equals(n);
+                    if(!is9B && "9".equals(n) && i+1<line.words.size()
+                            && "B".equals(norm(line.words.get(i+1).text))) {
+                        labelBox.union(line.words.get(i+1).box);
+                        is9B=true;
+                    }
+                    if(!is9B) continue;
+
+                    int labelCenter=Math.round(labelBox.exactCenterX());
+                    int headerTop=Math.min(bitmap.getHeight()-2,labelBox.bottom+4);
+                    int headerScan=Math.min(260,bitmap.getHeight()-headerTop-1);
+                    if(headerScan<20) continue;
+
+                    int nineBLeft=findVerticalGridLine(bitmap,labelCenter,-1,headerTop,headerScan);
+                    int nineBRight=findVerticalGridLine(bitmap,labelCenter,1,headerTop,headerScan);
+                    if(nineBLeft<0 || nineBRight<0 || nineBRight-nineBLeft<45) continue;
+                    int nineALeft=findVerticalGridLine(bitmap,nineBLeft-2,-1,headerTop,headerScan);
+                    if(nineALeft<0 || nineBLeft-nineALeft<45) continue;
+
+                    Rect adjacent=new Rect(nineALeft,labelBox.top,nineBLeft,labelBox.bottom);
+                    target=new Word("9A",adjacent);
+                    header=line;
+                    break;
+                }
+                if(target!=null) break;
             }
         }
         if(header==null || target==null) return Collections.emptyList();
