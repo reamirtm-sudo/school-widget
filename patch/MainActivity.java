@@ -76,38 +76,133 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent); setIntent(intent); handleIncoming(intent);
     }
     private void buildScreen() {
-        getWindow().getDecorView().setBackgroundColor(Color.rgb(245,246,248));
+        getWindow().setStatusBarColor(Color.BLACK);
+        getWindow().setNavigationBarColor(Color.BLACK);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         ScrollView scroll=new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
-        LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20),dp(24),dp(20),dp(20)); scroll.addView(page);
-        TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
-        title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,Typeface.BOLD); page.addView(title);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.BLACK);
+        scroll.setClipToPadding(false);
+        LinearLayout page=new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20),dp(26),dp(20),dp(28));
+        scroll.addView(page);
+
+        TextView brand=new TextView(this);
+        brand.setText("SCHOOL WIDGET  /  9А");
+        brand.setTextSize(12);
+        brand.setLetterSpacing(0.12f);
+        brand.setTextColor(Color.rgb(0,220,232));
+        brand.setTypeface(null,Typeface.BOLD);
+        page.addView(brand);
+
+        TextView title=new TextView(this);
+        title.setText("Расписание уроков");
+        title.setTextSize(27);
+        title.setTextColor(Color.WHITE);
+        title.setTypeface(null,Typeface.BOLD);
+        LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-1,-2);
+        titleParams.topMargin=dp(7);
+        page.addView(title,titleParams);
+
         TextView help=new TextView(this);
-        help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь дату, предметы, время и кабинеты: время подставляется по известным звонкам первой смены. Новое фото заменит предыдущее расписание на выбранную дату.");
-        help.setTextSize(15); help.setTextColor(Color.DKGRAY); help.setPadding(0,dp(12),0,dp(12)); page.addView(help);
+        help.setText("Отправь фото из школьного чата через «Поделиться» → School Widget. Проверь распознанные уроки и дату перед сохранением.");
+        help.setTextSize(14);
+        help.setLineSpacing(dp(2),1f);
+        help.setTextColor(Color.rgb(155,160,170));
+        LinearLayout.LayoutParams helpParams=new LinearLayout.LayoutParams(-1,-2);
+        helpParams.topMargin=dp(8);
+        helpParams.bottomMargin=dp(20);
+        page.addView(help,helpParams);
+
         dateButton=new Button(this);
-        dateButton.setText(scheduleDate==null ? "Выбрать дату расписания" : "Дата: "+formatDateForUi(scheduleDate));
+        dateButton.setText(scheduleDate==null ? "◷   Выбрать дату расписания" : "◷   Дата: "+formatDateForUi(scheduleDate));
+        dateButton.setAllCaps(false);
+        dateButton.setTextSize(14);
+        dateButton.setTypeface(null,Typeface.BOLD);
+        dateButton.setTextColor(Color.rgb(0,220,232));
+        dateButton.setPadding(dp(16),dp(8),dp(16),dp(8));
+        dateButton.setBackground(panel(Color.rgb(14,14,16),Color.rgb(43,48,54)));
         dateButton.setOnClickListener(v -> chooseScheduleDate());
-        page.addView(dateButton);
-        ocrStatus=new TextView(this); ocrStatus.setText("Ожидаю фотографию расписания…");
-        ocrStatus.setTextColor(Color.rgb(190,95,20)); page.addView(ocrStatus);
-        ocrResult=new TextView(this); ocrResult.setText("Распознанные уроки появятся здесь.");
-        ocrResult.setTextSize(14); ocrResult.setTextColor(Color.DKGRAY);
-        ocrResult.setPadding(dp(12),dp(12),dp(12),dp(12)); ocrResult.setBackgroundColor(Color.WHITE);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2); rp.topMargin=dp(8); page.addView(ocrResult,rp);
-        TextView editTitle=new TextView(this); editTitle.setText("Проверь расписание перед сохранением");
-        editTitle.setTextSize(18); editTitle.setTextColor(Color.BLACK); editTitle.setTypeface(null,Typeface.BOLD);
-        editTitle.setPadding(0,dp(20),0,dp(6)); page.addView(editTitle);
-        TextView format=new TextView(this); format.setText("Формат: День|Начало|Конец|Предмет|Кабинет");
-        format.setTextSize(13); format.setTextColor(Color.DKGRAY); page.addView(format);
-        editor=new EditText(this); editor.setGravity(Gravity.TOP|Gravity.START); editor.setMinLines(8);
-        editor.setTextSize(14); editor.setPadding(dp(12),dp(12),dp(12),dp(12)); editor.setBackgroundColor(Color.WHITE);
+        page.addView(dateButton,new LinearLayout.LayoutParams(-1,dp(54)));
+
+        TextView section=new TextView(this);
+        section.setText("РАСПОЗНАВАНИЕ");
+        section.setTextSize(11);
+        section.setLetterSpacing(0.1f);
+        section.setTypeface(null,Typeface.BOLD);
+        section.setTextColor(Color.rgb(120,130,142));
+        LinearLayout.LayoutParams sectionParams=new LinearLayout.LayoutParams(-1,-2);
+        sectionParams.topMargin=dp(22);
+        sectionParams.bottomMargin=dp(8);
+        page.addView(section,sectionParams);
+
+        ocrStatus=new TextView(this);
+        ocrStatus.setText("Ожидаю фотографию расписания…");
+        ocrStatus.setTextSize(13);
+        ocrStatus.setTextColor(Color.rgb(0,220,232));
+        page.addView(ocrStatus);
+
+        ocrResult=new TextView(this);
+        ocrResult.setText("Распознанные уроки появятся здесь.");
+        ocrResult.setTextSize(14);
+        ocrResult.setTextColor(Color.rgb(235,238,242));
+        ocrResult.setLineSpacing(dp(3),1f);
+        ocrResult.setPadding(dp(16),dp(15),dp(16),dp(15));
+        ocrResult.setBackground(panel(Color.rgb(13,13,15),Color.rgb(38,42,48)));
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);
+        rp.topMargin=dp(9);
+        page.addView(ocrResult,rp);
+
+        TextView editTitle=new TextView(this);
+        editTitle.setText("Проверь перед сохранением");
+        editTitle.setTextSize(18);
+        editTitle.setTextColor(Color.WHITE);
+        editTitle.setTypeface(null,Typeface.BOLD);
+        LinearLayout.LayoutParams editTitleParams=new LinearLayout.LayoutParams(-1,-2);
+        editTitleParams.topMargin=dp(24);
+        editTitleParams.bottomMargin=dp(5);
+        page.addView(editTitle,editTitleParams);
+
+        TextView format=new TextView(this);
+        format.setText("День  |  Начало  |  Конец  |  Предмет  |  Кабинет");
+        format.setTextSize(11);
+        format.setTextColor(Color.rgb(125,132,142));
+        page.addView(format);
+
+        editor=new EditText(this);
+        editor.setGravity(Gravity.TOP|Gravity.START);
+        editor.setMinLines(8);
+        editor.setTextSize(14);
+        editor.setTextColor(Color.rgb(240,242,245));
+        editor.setHintTextColor(Color.rgb(105,112,122));
+        editor.setPadding(dp(15),dp(14),dp(15),dp(14));
+        editor.setBackground(panel(Color.rgb(13,13,15),Color.rgb(43,48,54)));
         editor.setText(getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,""));
-        LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,-2); ep.topMargin=dp(8); page.addView(editor,ep);
-        Button save=new Button(this); save.setText("Сохранить расписание"); page.addView(save);
+        LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,-2);
+        ep.topMargin=dp(10);
+        page.addView(editor,ep);
+
+        Button save=new Button(this);
+        save.setText("Сохранить расписание");
+        save.setAllCaps(false);
+        save.setTextSize(15);
+        save.setTypeface(null,Typeface.BOLD);
+        save.setTextColor(Color.BLACK);
+        save.setBackground(panel(Color.rgb(0,220,232),Color.rgb(0,220,232)));
+        LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(-1,dp(54));
+        saveParams.topMargin=dp(16);
+        page.addView(save,saveParams);
         save.setOnClickListener(v -> saveSchedule());
         setContentView(scroll);
+    }
+
+    private android.graphics.drawable.GradientDrawable panel(int fill,int stroke) {
+        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(18));
+        shape.setStroke(dp(1),stroke);
+        return shape;
     }
     private void handleIncoming(Intent intent) {
         if(intent==null) return;
