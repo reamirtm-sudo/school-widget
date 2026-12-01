@@ -18,16 +18,26 @@ public final class ScheduleDateUtils {
             String lower=text.toLowerCase(new Locale("ru"));
             String[] months={"января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"};
             Matcher words=Pattern.compile("(?iu)\\b(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\\s+(\\d{4}))?\\b").matcher(lower);
-            if(words.find()) {
+            while(words.find()) {
                 int month=-1;
                 for(int i=0;i<months.length;i++) if(months[i].equals(words.group(2))) {month=i;break;}
-                if(month>=0) return resolveDate(Integer.parseInt(words.group(1)),month,words.group(3),day,today);
+                if(month>=0) {
+                    String result=resolveDate(Integer.parseInt(words.group(1)),month,words.group(3),day,today);
+                    if(result!=null) return result;
+                    if(words.group(3)!=null) return null;
+                }
             }
+            Matcher iso=Pattern.compile("(?<!\\d)(\\d{4})-(\\d{1,2})-(\\d{1,2})(?!\\d)").matcher(lower);
+            if(iso.find()) return resolveDate(Integer.parseInt(iso.group(3)),Integer.parseInt(iso.group(2))-1,iso.group(1),day,today);
             Matcher numeric=Pattern.compile("(?<!\\d)(\\d{1,2})[./-](\\d{1,2})(?:[./-](\\d{2,4}))?(?!\\d)").matcher(lower);
-            if(numeric.find()) {
+            while(numeric.find()) {
                 int dateDay=Integer.parseInt(numeric.group(1));
                 int month=Integer.parseInt(numeric.group(2))-1;
-                if(month>=0 && month<12) return resolveDate(dateDay,month,numeric.group(3),day,today);
+                if(month>=0 && month<12) {
+                    String result=resolveDate(dateDay,month,numeric.group(3),day,today);
+                    if(result!=null) return result;
+                    if(numeric.group(3)!=null) return null;
+                }
             }
         }
         if(day==null) return null;
