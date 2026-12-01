@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
         TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
         title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,Typeface.BOLD); page.addView(title);
         TextView help=new TextView(this);
-        help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь дату, предметы, время и кабинеты: время подставляется по известным звонкам первой смены, а вторую смену нужно исправить вручную. Новое фото заменит предыдущее дневное расписание, старые уроки не будут переноситься на следующую неделю.");
+        help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь дату, предметы, время и кабинеты: время подставляется по известным звонкам первой смены, Новое фото заменит предыдущее расписание на выбранную дату.");
         help.setTextSize(15); help.setTextColor(Color.DKGRAY); help.setPadding(0,dp(12),0,dp(12)); page.addView(help);
         dateButton=new Button(this);
         dateButton.setText(scheduleDate==null ? "Выбрать дату расписания" : "Дата: "+formatDateForUi(scheduleDate));
