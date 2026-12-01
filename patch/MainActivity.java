@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
                 if(it!=null){
                     it.begin();
                     do {
-                        String word=it.getUTF8Text(TessBaseAPI.TessBaseAPI.PageIteratorLevel.RIL_WORD);
+                        String word=it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD);
                         Rect box=it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD);
                         if(word!=null && box!=null) words.add(new Word(word.trim(),new Rect(box)));
                     } while(it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD));
