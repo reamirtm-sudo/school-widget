@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '*.zip'
+      - 'patch/**'
       - '.github/workflows/**'
 
 jobs:
@@ -33,12 +34,16 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Extract project
+      - name: Extract project and apply updates
         run: |
           mkdir project
           unzip -q *.zip -d project
           SETTINGS=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1)
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          cp patch/MainActivity.java "$PROJECT_DIR/app/src/main/java/ru/schoolwidget/MainActivity.java"
+          cp patch/app-build.gradle "$PROJECT_DIR/app/build.gradle"
+          cp patch/AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build APK
         run: gradle -p "$PROJECT_DIR" assembleDebug
