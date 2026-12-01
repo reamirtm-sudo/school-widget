@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Typeface;
 import android.graphics.Rect;
 import androidx.exifinterface.media.ExifInterface;
 import android.net.Uri;
@@ -67,7 +68,7 @@ public class MainActivity extends Activity {
         LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20),dp(24),dp(20),dp(20)); scroll.addView(page);
         TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
-        title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,1); page.addView(title);
+        title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,Typeface.BOLD); page.addView(title);
         TextView help=new TextView(this);
         help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь день, предметы, время и кабинеты. Новое расписание заменит только выбранный день, остальные дни сохранятся.");
         help.setTextSize(15); help.setTextColor(Color.DKGRAY); help.setPadding(0,dp(12),0,dp(12)); page.addView(help);
