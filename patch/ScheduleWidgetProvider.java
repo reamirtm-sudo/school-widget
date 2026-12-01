@@ -66,7 +66,7 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
     private void updateAll(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, ScheduleWidgetProvider.class));
-        for (int id : ids) manager.updateAppWidget(id, buildViews(context, manager));
+        for (int id : ids) manager.updateAppWidget(id, buildViews(context, manager, id));
     }
 
     static RemoteViews buildViews(Context context, AppWidgetManager manager) {
@@ -252,6 +252,7 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             if (!day.equals(lesson.day)) continue;
             Calendar trigger = atTime(date, lesson.startMinutes);
             trigger.add(Calendar.MINUTE, -5);
+            trigger.set(Calendar.SECOND, 0);
             if (trigger.getTimeInMillis() <= now) continue;
             int code = Math.abs((dateRaw + "|" + lesson.start + "|" + lesson.subject).hashCode());
             Intent notify = new Intent(context, ScheduleNotificationReceiver.class);
