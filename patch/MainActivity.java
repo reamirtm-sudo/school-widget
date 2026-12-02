@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private Future<?> ocrTask;
     private int ocrRequestId=0;
     private static final int REQUEST_POST_NOTIFICATIONS=7312;
+    private static final int REQUEST_PICK_SCHEDULE_IMAGE=7313;
 
     private static class Word {
         String text; Rect box;
@@ -106,7 +107,7 @@ public class MainActivity extends Activity {
         page.addView(title,titleParams);
 
         TextView help=new TextView(this);
-        help.setText("Отправь фото из школьного чата через «Поделиться» → School Widget. Проверь распознанные уроки и дату перед сохранением.");
+        help.setText("Выбери фото расписания прямо здесь или отправь его через меню «Поделиться». Затем проверь распознанные уроки и дату.");
         help.setTextSize(14);
         help.setLineSpacing(dp(2),1f);
         help.setTextColor(Color.rgb(155,160,170));
@@ -114,6 +115,18 @@ public class MainActivity extends Activity {
         helpParams.topMargin=dp(8);
         helpParams.bottomMargin=dp(20);
         page.addView(help,helpParams);
+
+        Button pickPhoto=new Button(this);
+        pickPhoto.setText("▣   Выбрать фото расписания");
+        pickPhoto.setAllCaps(false);
+        pickPhoto.setTextSize(15);
+        pickPhoto.setTypeface(null,Typeface.BOLD);
+        pickPhoto.setTextColor(Color.WHITE);
+        pickPhoto.setBackground(panel(Color.rgb(255,45,65),Color.rgb(255,45,65)));
+        LinearLayout.LayoutParams pickParams=new LinearLayout.LayoutParams(-1,dp(56));
+        pickParams.bottomMargin=dp(12);
+        page.addView(pickPhoto,pickParams);
+        pickPhoto.setOnClickListener(v -> chooseScheduleImage());
 
         dateButton=new Button(this);
         dateButton.setText(scheduleDate==null ? "◷   Выбрать дату расписания" : "◷   Дата: "+formatDateForUi(scheduleDate));
@@ -205,14 +218,37 @@ public class MainActivity extends Activity {
         return shape;
     }
     private void handleIncoming(Intent intent) {
-        if(intent==null) return;
-        String action=intent.getAction();
-        if(!Intent.ACTION_SEND.equals(action)) return;
+        if(intent==null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
         if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0) {
             uri=intent.getClipData().getItemAt(0).getUri();
         }
-        if(uri==null) { ocrStatus.setText("Не удалось получить фото. Отправь его ещё раз."); return; }
+        processImage(uri);
+    }
+
+    private void chooseScheduleImage() {
+        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("image/*");
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(picker,REQUEST_PICK_SCHEDULE_IMAGE);
+        } catch(Exception e) {
+            Toast.makeText(this,"Не удалось открыть галерею",Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==REQUEST_PICK_SCHEDULE_IMAGE && resultCode==RESULT_OK && data!=null) {
+            Uri uri=data.getData();
+            if(uri!=null) processImage(uri);
+            else ocrStatus.setText("Не удалось получить выбранное фото.");
+        }
+    }
+
+    private void processImage(Uri uri) {
+        if(uri==null) { ocrStatus.setText("Не удалось получить фото. Выбери изображение ещё раз."); return; }
         final Uri imageUri=uri;
         scheduleDate=null;
         if(dateButton!=null) {
@@ -296,6 +332,7 @@ public class MainActivity extends Activity {
                 if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
             }
         });
+    }
     }
 
     private Bitmap loadBitmap(Uri uri) throws Exception {
