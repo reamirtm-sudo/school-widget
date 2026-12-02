@@ -525,11 +525,11 @@ public class MainActivity extends Activity {
     private boolean darkPixel(Bitmap bitmap,int x,int y) {
         int color=bitmap.getPixel(x,y);
         int gray=(Color.red(color)*299+Color.green(color)*587+Color.blue(color)*114)/1000;
-        return gray<105;
+        return gray<200;
     }
 
     private int findVerticalGridLine(Bitmap bitmap,int center,int direction,int top,int height) {
-        int threshold=(int)(height*0.50f);
+        int threshold=Math.max(25,(int)(height*0.18f));
         int limit=Math.min(170, direction<0 ? center-2 : bitmap.getWidth()-center-3);
         for(int distance=1;distance<=limit;distance++) {
             int x=center+direction*distance;
@@ -562,31 +562,6 @@ public class MainActivity extends Activity {
         }
         if(inRun) lines.add((runStart+runEnd)/2);
         return lines;
-    }
-
-    private String normaliseSubject(String raw) {
-        String s=raw.toLowerCase(new Locale("ru")).replaceAll("[^\\p{L}]","");
-        if(s.isEmpty()) return null;
-        if(s.contains("англ") || s.contains("англяз") || s.contains("анвряз")) return "Английский язык";
-        if(s.contains("географ")) return "География";
-        if(s.contains("литерат") || s.contains("тамерат")) return "Литература";
-        if(s.contains("биолог")) return "Биология";
-        if(s.contains("алгебр")) return "Алгебра";
-        if(s.contains("физкульт")) return "Физкультура";
-        if(s.contains("физик")) return "Физика";
-        if(s.contains("технолог")) return "Технология";
-        if(s.contains("истори")) return "История";
-        if(s.contains("русск")) return "Русский язык";
-        if(s.contains("хими")) return "Химия";
-        if(s.contains("черчен")) return "Черчение";
-        if(s.contains("математ")) return "Математика";
-        if(s.contains("геометр")) return "Геометрия";
-        if(s.equals("изо")) return "ИЗО";
-        if(s.contains("сочинен")) return "Сочинение";
-        String cleaned=raw.replaceAll("\\d{1,2}(?:/\\d{1,2})?$","").trim();
-        cleaned=cleaned.replaceAll("[^\\p{L} .-]","").replaceAll("\\s+"," ").trim();
-        if(cleaned.replaceAll("[^\\p{L}]","").length()<2) return null;
-        return cleaned.substring(0,1).toUpperCase(new Locale("ru"))+cleaned.substring(1);
     }
 
     private List<String> extract9A(Bitmap bitmap,List<Word> words,File dataDir,String day) throws Exception {
@@ -674,15 +649,32 @@ public class MainActivity extends Activity {
         if(header==null || target==null) return Collections.emptyList();
 
         int center=Math.round(target.x());
-        int scanTop=Math.min(bitmap.getHeight()-2,Math.round(target.box.bottom)+4);
-        int scanHeight=Math.min(260,bitmap.getHeight()-scanTop-1);
+        // Search the header and the lesson rows together. Light, anti-aliased
+        // table borders must be included; the first boundary below the 9A
+        // label is the bottom of the header and therefore the start of lesson 1.
+        int scanTop=Math.max(0,target.box.top-20);
+        int scanHeight=Math.min(320,bitmap.getHeight()-scanTop-1);
         int left=findVerticalGridLine(bitmap,center,-1,scanTop,scanHeight);
         int right=findVerticalGridLine(bitmap,center,1,scanTop,scanHeight);
-        if(left<0) left=center-43;
-        if(right<0) right=center+43;
-        if(right-left<45 || left<0 || right>bitmap.getWidth()) return Collections.emptyList();
+        // Never guess a narrow column when its actual borders were not found.
+        if(left<0 || right<0 || right-left<70 || left<0 || right>bitmap.getWidth())
+            return Collections.emptyList();
 
-        List<Integer> borders=findHorizontalGridLines(bitmap,left,right,scanTop,Math.min(800,bitmap.getHeight()-scanTop-1));
+        List<Integer> allBorders=findHorizontalGridLines(bitmap,left,right,scanTop,
+                Math.min(900,bitmap.getHeight()-scanTop-1));
+        int firstBoundary=-1;
+        int closestGap=Integer.MAX_VALUE;
+        for(int i=0;i<allBorders.size();i++) {
+            int gap=allBorders.get(i)-target.box.bottom;
+            // The header's bottom rule is close to the OCR label's lower edge.
+            // A later row line is deliberately rejected to prevent lesson shifts.
+            if(gap>=-10 && gap<=18 && Math.abs(gap)<closestGap) {
+                closestGap=Math.abs(gap);
+                firstBoundary=i;
+            }
+        }
+        if(firstBoundary<0) return Collections.emptyList();
+        List<Integer> borders=new ArrayList<>(allBorders.subList(firstBoundary,allBorders.size()));
         if(borders.size()<2) return Collections.emptyList();
 
         TessBaseAPI cellOcr=new TessBaseAPI();
@@ -707,24 +699,32 @@ public class MainActivity extends Activity {
                 Bitmap crop=Bitmap.createBitmap(bitmap,cropLeft,cropTop,cropWidth,cropHeight);
                 Bitmap scaled=Bitmap.createScaledBitmap(crop,cropWidth*5,cropHeight*5,true);
                 crop.recycle();
-                cellOcr.setImage(scaled);
-                String recognized=cellOcr.getUTF8Text();
-                int confidence=cellOcr.meanConfidence();
-                scaled.recycle();
-                if(recognized==null || confidence<35) continue;
-                String raw=recognized.replaceAll("[|\\[\\](){},;_~!?]", " ").replaceAll("\\s+"," ").trim();
-                if(raw.isEmpty() || raw.matches("[-—–. ]+")) continue;
 
-                String compact=raw.replaceAll("\\s+","");
-                Matcher room=Pattern.compile("(\\d{1,2}(?:/\\d{1,2})?)$").matcher(compact);
-                String cabinet="-";
-                if(room.find()) {
-                    cabinet=room.group(1);
-                    raw=compact.substring(0,room.start());
+                String lineText;
+                String sparseText;
+                int lineConfidence;
+                int sparseConfidence;
+                try {
+                    cellOcr.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_LINE);
+                    cellOcr.setImage(scaled);
+                    lineText=cellOcr.getUTF8Text();
+                    lineConfidence=cellOcr.meanConfidence();
+
+                    // A second segmentation mode helps with wrapped room numbers
+                    // and cells whose text is not perfectly centered.
+                    cellOcr.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
+                    cellOcr.setImage(scaled);
+                    sparseText=cellOcr.getUTF8Text();
+                    sparseConfidence=cellOcr.meanConfidence();
+                } finally {
+                    scaled.recycle();
                 }
-                String subject=normaliseSubject(raw);
-                if(subject==null) continue;
-                output.add(day+"|"+(lessonStart==null?"":lessonStart)+"|"+(lessonEnd==null?"":lessonEnd)+"|"+subject+"|"+cabinet);
+
+                ScheduleOcrParser.Cell parsed=ScheduleOcrParser.chooseBetter(
+                        lineText,lineConfidence,sparseText,sparseConfidence);
+                if(parsed==null) continue;
+                output.add(day+"|"+(lessonStart==null?"":lessonStart)+"|"+(lessonEnd==null?"":lessonEnd)
+                        +"|"+parsed.subject+"|"+parsed.room);
             }
         } finally {
             cellOcr.end();
