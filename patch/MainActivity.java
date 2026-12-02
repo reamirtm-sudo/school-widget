@@ -333,7 +333,6 @@ public class MainActivity extends Activity {
             }
         });
     }
-    }
 
     private Bitmap loadBitmap(Uri uri) throws Exception {
         BitmapFactory.Options bounds=new BitmapFactory.Options();
