@@ -23,7 +23,7 @@ public final class ScheduleOcrParser {
     public static Cell parseCell(String recognized) {
         if (recognized == null) return null;
 
-        String raw = recognized.replace('\\\\', '/');
+        String raw = recognized.replace('\\', '/');
         raw = raw.replaceAll("(?<=\\d)\\|(?=\\d)", "/");
         raw = raw.replaceAll("[\\[\\](){},;_~!?]", " ");
         raw = raw.replace("|", " ").replaceAll("\\s+", " ").trim();
