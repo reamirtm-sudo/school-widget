@@ -529,15 +529,28 @@ public class MainActivity extends Activity {
     }
 
     private int findVerticalGridLine(Bitmap bitmap,int center,int direction,int top,int height) {
-        int threshold=Math.max(25,(int)(height*0.18f));
+        // A real table edge forms a long continuous vertical stroke. Text glyphs
+        // may add many scattered dark pixels, but their vertical runs stay short.
+        final int minimumRun=18;
         int limit=Math.min(170, direction<0 ? center-2 : bitmap.getWidth()-center-3);
+        int bottom=Math.min(bitmap.getHeight(),top+height);
         for(int distance=1;distance<=limit;distance++) {
             int x=center+direction*distance;
-            int count=0;
-            for(int y=top;y<Math.min(bitmap.getHeight(),top+height);y++) {
-                if(darkPixel(bitmap,x,y)) count++;
+            int run=0, longest=0, whiteGap=0;
+            for(int y=top;y<bottom;y++) {
+                if(darkPixel(bitmap,x,y)) {
+                    run++;
+                    whiteGap=0;
+                    if(run>longest) longest=run;
+                } else {
+                    whiteGap++;
+                    if(whiteGap>1) {
+                        run=0;
+                        whiteGap=0;
+                    }
+                }
             }
-            if(count>=threshold) return x;
+            if(longest>=minimumRun) return x;
         }
         return -1;
     }
@@ -649,19 +662,20 @@ public class MainActivity extends Activity {
         if(header==null || target==null) return Collections.emptyList();
 
         int center=Math.round(target.x());
-        // Search the header and the lesson rows together. Light, anti-aliased
-        // table borders must be included; the first boundary below the 9A
-        // label is the bottom of the header and therefore the start of lesson 1.
-        int scanTop=Math.max(0,target.box.top-20);
-        int scanHeight=Math.min(320,bitmap.getHeight()-scanTop-1);
-        int left=findVerticalGridLine(bitmap,center,-1,scanTop,scanHeight);
-        int right=findVerticalGridLine(bitmap,center,1,scanTop,scanHeight);
+        // Find vertical edges below the header text, where letters cannot look
+        // like table borders. Faint anti-aliased lines are accepted by darkPixel().
+        int verticalTop=Math.min(bitmap.getHeight()-2,target.box.bottom+2);
+        int verticalHeight=Math.min(360,bitmap.getHeight()-verticalTop-1);
+        int left=findVerticalGridLine(bitmap,center,-1,verticalTop,verticalHeight);
+        int right=findVerticalGridLine(bitmap,center,1,verticalTop,verticalHeight);
         // Never guess a narrow column when its actual borders were not found.
-        if(left<0 || right<0 || right-left<70 || left<0 || right>bitmap.getWidth())
+        if(left<0 || right<0 || right-left<70 || right>bitmap.getWidth())
             return Collections.emptyList();
 
-        List<Integer> allBorders=findHorizontalGridLines(bitmap,left,right,scanTop,
-                Math.min(900,bitmap.getHeight()-scanTop-1));
+        // Start above the 9A label so the header's lower rule is included.
+        int horizontalTop=Math.max(0,target.box.top-20);
+        List<Integer> allBorders=findHorizontalGridLines(bitmap,left,right,horizontalTop,
+                Math.min(900,bitmap.getHeight()-horizontalTop-1));
         int firstBoundary=-1;
         int closestGap=Integer.MAX_VALUE;
         for(int i=0;i<allBorders.size();i++) {
