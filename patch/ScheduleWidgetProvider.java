@@ -243,6 +243,10 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
                 if (pi != null) alarms.cancel(pi);
             } catch (NumberFormatException ignored) { }
         }
+        if (!prefs.getBoolean("notifications_enabled", true)) {
+            prefs.edit().remove(KEY_NOTIFICATION_IDS).apply();
+            return;
+        }
         Calendar date = parseDate(dateRaw);
         if (date == null) { prefs.edit().remove(KEY_NOTIFICATION_IDS).apply(); return; }
         String day = new String[]{"Вс","Пн","Вт","Ср","Чт","Пт","Сб"}[date.get(Calendar.DAY_OF_WEEK)-1];
