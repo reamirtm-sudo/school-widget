@@ -455,6 +455,8 @@ public class MainActivity extends Activity {
     }
     private void handleIncoming(Intent intent) {
         if(intent==null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        // Incoming shares must open the timetable editor before OCR touches its controls.
+        if(!"schedule".equals(activeTab)) { activeTab="schedule"; buildScreen(); }
         Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
         if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0) {
             uri=intent.getClipData().getItemAt(0).getUri();
