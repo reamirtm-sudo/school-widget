@@ -46,7 +46,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date", KEY_HISTORY="schedule_history", KEY_NOTIFICATIONS="notifications_enabled";
+    private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date", KEY_HISTORY="schedule_history", KEY_NOTIFICATIONS="notifications_enabled", KEY_ACCENT="accent_color";
     private String activeTab="home";
     private static final String[] START={"","08:00","08:50","09:45","10:40","11:35","12:25"};
     private static final String[] END={"","08:40","09:30","10:25","11:20","12:15","13:05"};
@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
         brand.setText("SCHOOL WIDGET  /  9А");
         brand.setTextSize(12);
         brand.setLetterSpacing(0.12f);
-        brand.setTextColor(Color.rgb(255,45,65));
+        brand.setTextColor(accentColor());
         brand.setTypeface(null,Typeface.BOLD);
         page.addView(brand);
 
@@ -127,7 +127,7 @@ public class MainActivity extends Activity {
         pickPhoto.setTextSize(15);
         pickPhoto.setTypeface(null,Typeface.BOLD);
         pickPhoto.setTextColor(Color.WHITE);
-        pickPhoto.setBackground(panel(Color.rgb(255,45,65),Color.rgb(255,45,65)));
+        pickPhoto.setBackground(panel(accentColor(),accentColor()));
         LinearLayout.LayoutParams pickParams=new LinearLayout.LayoutParams(-1,dp(56));
         pickParams.bottomMargin=dp(12);
         page.addView(pickPhoto,pickParams);
@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         dateButton.setAllCaps(false);
         dateButton.setTextSize(14);
         dateButton.setTypeface(null,Typeface.BOLD);
-        dateButton.setTextColor(Color.rgb(255,45,65));
+        dateButton.setTextColor(accentColor());
         dateButton.setPadding(dp(16),dp(8),dp(16),dp(8));
         dateButton.setBackground(panel(Color.rgb(14,14,16),Color.rgb(43,48,54)));
         dateButton.setOnClickListener(v -> chooseScheduleDate());
@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
         ocrStatus=new TextView(this);
         ocrStatus.setText("Ожидаю фотографию расписания…");
         ocrStatus.setTextSize(13);
-        ocrStatus.setTextColor(Color.rgb(255,45,65));
+        ocrStatus.setTextColor(accentColor());
         page.addView(ocrStatus);
 
         ocrResult=new TextView(this);
@@ -207,7 +207,7 @@ public class MainActivity extends Activity {
         save.setTextSize(15);
         save.setTypeface(null,Typeface.BOLD);
         save.setTextColor(Color.BLACK);
-        save.setBackground(panel(Color.rgb(255,45,65),Color.rgb(255,45,65)));
+        save.setBackground(panel(accentColor(),accentColor()));
         LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(-1,dp(54));
         saveParams.topMargin=dp(16);
         page.addView(save,saveParams);
@@ -243,7 +243,7 @@ public class MainActivity extends Activity {
             item.setTextSize(10);
             item.setLineSpacing(dp(2),1f);
             item.setTypeface(null,Typeface.BOLD);
-            item.setTextColor(selected.equals(id)?Color.rgb(255,45,65):Color.rgb(125,130,140));
+            item.setTextColor(selected.equals(id)?accentColor():Color.rgb(125,130,140));
             item.setPadding(dp(2),dp(4),dp(2),dp(4));
             nav.addView(item,new LinearLayout.LayoutParams(0,dp(48),1f));
             item.setOnClickListener(v->{activeTab=id;buildScreen();});
@@ -263,7 +263,7 @@ public class MainActivity extends Activity {
         TextView brand=new TextView(this);
         brand.setText("SCHOOL WIDGET  /  9А");
         brand.setTextSize(12); brand.setLetterSpacing(0.12f);
-        brand.setTextColor(Color.rgb(255,45,65)); brand.setTypeface(null,Typeface.BOLD);
+        brand.setTextColor(accentColor()); brand.setTypeface(null,Typeface.BOLD);
         body.addView(brand);
         TextView heading=new TextView(this);
         heading.setText(title); heading.setTextSize(27);
@@ -301,7 +301,7 @@ public class MainActivity extends Activity {
     private Button actionButton(String label,Runnable action) {
         Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setTextSize(14);
         b.setTypeface(null,Typeface.BOLD); b.setTextColor(Color.WHITE);
-        b.setBackground(panel(Color.rgb(255,45,65),Color.rgb(255,45,65)));
+        b.setBackground(panel(accentColor(),accentColor()));
         b.setOnClickListener(v->action.run()); return b;
     }
 
@@ -440,10 +440,28 @@ public class MainActivity extends Activity {
         });
         body.addView(notifications,new LinearLayout.LayoutParams(-1,dp(58)));
         section(body,"ОФОРМЛЕНИЕ");
-        body.addView(card("Стиль: AMOLED\nФон: чёрный\nАкцент: красный\nТема автоматически соответствует виджету."));
+        body.addView(card("Стиль: AMOLED\\nФон всегда чёрный. Можно выбрать оттенок красного акцента."));
+        LinearLayout colors=new LinearLayout(this);
+        colors.setOrientation(LinearLayout.HORIZONTAL);
+        int[] shades={Color.rgb(255,45,65),Color.rgb(255,82,82),Color.rgb(190,24,55)};
+        String[] shadeNames={"Красный","Алый","Бордовый"};
+        for(int i=0;i<shades.length;i++) {
+            final int shade=shades[i];
+            Button choice=new Button(this); choice.setText(shadeNames[i]); choice.setAllCaps(false);
+            choice.setTextSize(11); choice.setTextColor(Color.WHITE);
+            choice.setBackground(panel(shade,shade));
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(48),1f);
+            cp.setMargins(dp(3),0,dp(3),0); colors.addView(choice,cp);
+            choice.setOnClickListener(v->{prefs.edit().putInt(KEY_ACCENT,shade).apply();buildScreen();});
+        }
+        body.addView(colors);
         section(body,"ДАННЫЕ");
         body.addView(card("Расписания и история хранятся локально на устройстве."));
         setContentView(createShell(scroll,"settings"));
+    }
+
+    private int accentColor() {
+        return getSharedPreferences(PREFS,MODE_PRIVATE).getInt(KEY_ACCENT,Color.rgb(255,45,65));
     }
 
     private android.graphics.drawable.GradientDrawable panel(int fill,int stroke) {
