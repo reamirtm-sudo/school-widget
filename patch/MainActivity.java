@@ -24,6 +24,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.Switch;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import com.googlecode.tesseract.android.TessBaseAPI;
 import com.googlecode.tesseract.android.ResultIterator;
 import java.io.File;
@@ -42,7 +45,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date";
+    private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date", KEY_HISTORY="schedule_history", KEY_NOTIFICATIONS="notifications_enabled";
+    private String activeTab="home";
     private static final String[] START={"","08:00","08:50","09:45","10:40","11:35","12:25"};
     private static final String[] END={"","08:40","09:30","10:25","11:20","12:15","13:05"};
     private static final String[] MON_START={"08:00","08:35","09:25","10:15","11:05","11:55","12:40","13:30","14:25","15:20","16:05","16:50","17:35"};
@@ -76,7 +80,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent); handleIncoming(intent);
     }
-    private void buildScreen() {
+    private void buildImportScreen() {
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
         getWindow().getDecorView().setSystemUiVisibility(0);
@@ -207,7 +211,238 @@ public class MainActivity extends Activity {
         saveParams.topMargin=dp(16);
         page.addView(save,saveParams);
         save.setOnClickListener(v -> saveSchedule());
-        setContentView(scroll);
+        setContentView(createShell(scroll,"schedule"));
+    }
+
+
+    private void buildScreen() {
+        if ("schedule".equals(activeTab)) { buildImportScreen(); return; }
+        if ("history".equals(activeTab)) { buildHistoryScreen(); return; }
+        if ("stats".equals(activeTab)) { buildStatsScreen(); return; }
+        if ("settings".equals(activeTab)) { buildSettingsScreen(); return; }
+        buildHomeScreen();
+    }
+
+    private View createShell(View content,String selected) {
+        LinearLayout shell=new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(Color.BLACK);
+        shell.addView(content,new LinearLayout.LayoutParams(-1,0,1f));
+        LinearLayout nav=new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setPadding(dp(4),dp(7),dp(4),dp(7));
+        nav.setBackgroundColor(Color.rgb(8,8,9));
+        String[] ids={"home","schedule","history","stats","settings"};
+        String[] labels={"⌂\nГлавная","▤\nРасписание","◷\nИстория","▥\nСтатистика","⚙\nНастройки"};
+        for(int i=0;i<ids.length;i++) {
+            final String id=ids[i];
+            TextView item=new TextView(this);
+            item.setText(labels[i]);
+            item.setGravity(Gravity.CENTER);
+            item.setTextSize(10);
+            item.setLineSpacing(dp(2),1f);
+            item.setTypeface(null,Typeface.BOLD);
+            item.setTextColor(selected.equals(id)?Color.rgb(255,45,65):Color.rgb(125,130,140));
+            item.setPadding(dp(2),dp(4),dp(2),dp(4));
+            nav.addView(item,new LinearLayout.LayoutParams(0,dp(48),1f));
+            item.setOnClickListener(v->{activeTab=id;buildScreen();});
+        }
+        shell.addView(nav,new LinearLayout.LayoutParams(-1,dp(60)));
+        return shell;
+    }
+
+    private ScrollView page(String title,String subtitle) {
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.BLACK);
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20),dp(25),dp(20),dp(28));
+        scroll.addView(body);
+        TextView brand=new TextView(this);
+        brand.setText("SCHOOL WIDGET  /  9А");
+        brand.setTextSize(12); brand.setLetterSpacing(0.12f);
+        brand.setTextColor(Color.rgb(255,45,65)); brand.setTypeface(null,Typeface.BOLD);
+        body.addView(brand);
+        TextView heading=new TextView(this);
+        heading.setText(title); heading.setTextSize(27);
+        heading.setTextColor(Color.WHITE); heading.setTypeface(null,Typeface.BOLD);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2); hp.topMargin=dp(8);
+        body.addView(heading,hp);
+        if(subtitle!=null && !subtitle.isEmpty()) {
+            TextView sub=new TextView(this); sub.setText(subtitle); sub.setTextSize(14);
+            sub.setTextColor(Color.rgb(150,155,165)); sub.setLineSpacing(dp(2),1f);
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2); sp.topMargin=dp(7); sp.bottomMargin=dp(18);
+            body.addView(sub,sp);
+        }
+        return scroll;
+    }
+
+    private LinearLayout pageBody(ScrollView scroll) { return (LinearLayout)scroll.getChildAt(0); }
+
+    private TextView card(String text) {
+        TextView view=new TextView(this); view.setText(text); view.setTextSize(15);
+        view.setTextColor(Color.rgb(235,238,242)); view.setLineSpacing(dp(3),1f);
+        view.setPadding(dp(16),dp(15),dp(16),dp(15));
+        view.setBackground(panel(Color.rgb(14,14,16),Color.rgb(43,48,54)));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(12);
+        view.setLayoutParams(p); return view;
+    }
+
+    private void section(LinearLayout body,String value) {
+        TextView t=new TextView(this); t.setText(value.toUpperCase(new Locale("ru")));
+        t.setTextSize(11); t.setLetterSpacing(0.08f); t.setTypeface(null,Typeface.BOLD);
+        t.setTextColor(Color.rgb(125,132,142));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.topMargin=dp(14); p.bottomMargin=dp(9); body.addView(t,p);
+    }
+
+    private Button actionButton(String label,Runnable action) {
+        Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setTextSize(14);
+        b.setTypeface(null,Typeface.BOLD); b.setTextColor(Color.WHITE);
+        b.setBackground(panel(Color.rgb(255,45,65),Color.rgb(255,45,65)));
+        b.setOnClickListener(v->action.run()); return b;
+    }
+
+    private List<String[]> savedRows() {
+        List<String[]> result=new ArrayList<>();
+        String raw=getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,"");
+        for(String row:raw.split("\\r?\\n")) {
+            String[] p=row.split("\\|",-1);
+            if(p.length==5) result.add(p);
+        }
+        return result;
+    }
+
+    private String todayName() {
+        return new String[]{"Вс","Пн","Вт","Ср","Чт","Пт","Сб"}[Calendar.getInstance().get(Calendar.DAY_OF_WEEK)-1];
+    }
+
+    private void buildHomeScreen() {
+        ScrollView scroll=page("Твой учебный день","Текущее расписание и ближайшие уроки — всё на одном экране.");
+        LinearLayout body=pageBody(scroll);
+        android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        String raw=prefs.getString(KEY,""), date=prefs.getString(KEY_DATE,null);
+        List<String[]> rows=savedRows();
+        List<String[]> todays=new ArrayList<>();
+        for(String[] p:rows) if(ScheduleValidator.canonicalDay(p[0]).equals(todayName())) todays.add(p);
+        Collections.sort(todays,Comparator.comparingInt(a->ScheduleValidator.minutes(a[1])));
+        int now=Calendar.getInstance().get(Calendar.HOUR_OF_DAY)*60+Calendar.getInstance().get(Calendar.MINUTE);
+        String current="Пока нет сохранённого расписания.";
+        String next="";
+        for(String[] p:todays) {
+            int start=ScheduleValidator.minutes(p[1]), end=ScheduleValidator.minutes(p[2]);
+            if(now>=start && now<end) {
+                current="СЕЙЧАС ИДЁТ\n"+p[3]+"\nКабинет "+p[4]+" · "+p[1]+"–"+p[2]+"\nДо конца: "+(end-now)+" мин";
+            } else if(start>now && next.isEmpty()) {
+                next="СЛЕДУЮЩИЙ УРОК\n"+p[3]+"\nКабинет "+p[4]+" · "+p[1]+"–"+p[2]+"\nДо начала: "+(start-now)+" мин";
+            }
+        }
+        section(body,"СЕЙЧАС");
+        body.addView(card(current));
+        if(!next.isEmpty()) { section(body,"ДАЛЬШЕ"); body.addView(card(next)); }
+        section(body,"СЕГОДНЯ");
+        StringBuilder list=new StringBuilder();
+        if(todays.isEmpty()) list.append("На сегодня уроки не найдены.\nЗагрузи актуальное фото расписания.");
+        else for(int i=0;i<todays.size();i++) {
+            String[] p=todays.get(i);
+            list.append(i+1).append(".  ").append(p[1]).append("–").append(p[2]).append("  ·  ").append(p[3]).append("  ·  каб. ").append(p[4]);
+            if(i<todays.size()-1) list.append("\n\n");
+        }
+        body.addView(card(list.toString()));
+        section(body,"АКТУАЛЬНОЕ РАСПИСАНИЕ");
+        body.addView(card(date==null?"Дата ещё не выбрана":"Дата: "+formatDateForUi(date)+"\nУроков: "+rows.size()));
+        Button add=actionButton("＋  Добавить / распознать расписание",()->{activeTab="schedule";buildScreen();});
+        body.addView(add,new LinearLayout.LayoutParams(-1,dp(54)));
+        setContentView(createShell(scroll,"home"));
+    }
+
+    private JSONArray historyArray() {
+        try { return new JSONArray(getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY_HISTORY,"[]")); }
+        catch(Exception e) { return new JSONArray(); }
+    }
+
+    private void rememberCurrentSchedule(android.content.SharedPreferences prefs,String newValue,String newDate) {
+        String old=prefs.getString(KEY,""), oldDate=prefs.getString(KEY_DATE,null);
+        if(old.trim().isEmpty() || oldDate==null || (old.equals(newValue)&&oldDate.equals(newDate))) return;
+        JSONArray history=historyArray();
+        try {
+            JSONObject item=new JSONObject(); item.put("date",oldDate); item.put("schedule",old);
+            JSONArray updated=new JSONArray(); updated.put(item);
+            for(int i=0;i<history.length() && i<29;i++) {
+                JSONObject previous=history.getJSONObject(i);
+                if(!oldDate.equals(previous.optString("date"))) updated.put(previous);
+            }
+            prefs.edit().putString(KEY_HISTORY,updated.toString()).apply();
+        } catch(Exception ignored) { }
+    }
+
+    private void buildHistoryScreen() {
+        ScrollView scroll=page("История расписаний","Предыдущие расписания сохраняются на этом телефоне автоматически при замене.");
+        LinearLayout body=pageBody(scroll); JSONArray history=historyArray();
+        section(body,"СОХРАНЁННЫЕ ДНИ");
+        if(history.length()==0) body.addView(card("История пока пустая. Когда загрузишь новое расписание, предыдущее появится здесь."));
+        for(int i=0;i<history.length();i++) {
+            JSONObject item=history.optJSONObject(i); if(item==null) continue;
+            String date=item.optString("date",""), raw=item.optString("schedule","");
+            int count=0; for(String row:raw.split("\\r?\\n")) if(!row.trim().isEmpty()) count++;
+            body.addView(card(formatDateForUi(date)+"\n"+count+" уроков\n\n"+raw));
+        }
+        setContentView(createShell(scroll,"history"));
+    }
+
+    private void buildStatsScreen() {
+        ScrollView scroll=page("Статистика","Небольшая сводка по сохранённым расписаниям.");
+        LinearLayout body=pageBody(scroll); int total=0, days=0;
+        java.util.HashMap<String,Integer> subjects=new java.util.HashMap<>();
+        List<String> datasets=new ArrayList<>();
+        String current=getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,"");
+        if(!current.trim().isEmpty()) datasets.add(current);
+        JSONArray history=historyArray();
+        for(int i=0;i<history.length();i++) {
+            JSONObject item=history.optJSONObject(i); if(item!=null) datasets.add(item.optString("schedule",""));
+        }
+        days=datasets.size();
+        for(String data:datasets) for(String row:data.split("\\r?\\n")) {
+            String[] p=row.split("\\|",-1);
+            if(p.length==5) { total++; String name=p[3].trim(); subjects.put(name,subjects.containsKey(name)?subjects.get(name)+1:1); }
+        }
+        section(body,"ОБЩАЯ СТАТИСТИКА");
+        body.addView(card("Сохранённых расписаний\n"+days+"\n\nВсего уроков\n"+total+"\n\nРазных предметов\n"+subjects.size()));
+        section(body,"ПРЕДМЕТЫ");
+        if(subjects.isEmpty()) body.addView(card("Статистика появится после сохранения расписания."));
+        List<String> names=new ArrayList<>(subjects.keySet()); Collections.sort(names);
+        for(String name:names) body.addView(card(name+"\n"+subjects.get(name)+" уроков"));
+        setContentView(createShell(scroll,"stats"));
+    }
+
+    private void buildSettingsScreen() {
+        ScrollView scroll=page("Настройки","Управляй напоминаниями и поведением приложения.");
+        LinearLayout body=pageBody(scroll);
+        section(body,"УВЕДОМЛЕНИЯ");
+        Switch notifications=new Switch(this);
+        notifications.setText("Напоминать за 5 минут до урока");
+        notifications.setTextColor(Color.WHITE); notifications.setTextSize(15);
+        notifications.setPadding(dp(14),dp(12),dp(14),dp(12));
+        notifications.setBackground(panel(Color.rgb(14,14,16),Color.rgb(43,48,54)));
+        android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        notifications.setChecked(prefs.getBoolean(KEY_NOTIFICATIONS,true));
+        notifications.setOnCheckedChangeListener((button,enabled)->{
+            prefs.edit().putBoolean(KEY_NOTIFICATIONS,enabled).apply();
+            String schedule=prefs.getString(KEY,""), date=prefs.getString(KEY_DATE,null);
+            if(enabled) {
+                if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},REQUEST_POST_NOTIFICATIONS);
+                else ScheduleWidgetProvider.scheduleNotifications(this,schedule,date);
+            } else ScheduleWidgetProvider.scheduleNotifications(this,"",null);
+            Toast.makeText(this,enabled?"Напоминания включены":"Напоминания выключены",Toast.LENGTH_SHORT).show();
+        });
+        body.addView(notifications,new LinearLayout.LayoutParams(-1,dp(58)));
+        section(body,"ОФОРМЛЕНИЕ");
+        body.addView(card("Стиль: AMOLED\nФон: чёрный\nАкцент: красный\nТема автоматически соответствует виджету."));
+        section(body,"ДАННЫЕ");
+        body.addView(card("Расписания и история хранятся локально на устройстве."));
+        setContentView(createShell(scroll,"settings"));
     }
 
     private android.graphics.drawable.GradientDrawable panel(int fill,int stroke) {
@@ -778,13 +1013,15 @@ public class MainActivity extends Activity {
         }
 
         android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        rememberCurrentSchedule(prefs,value,scheduleDate);
         if(!prefs.edit().putString(KEY,value).putString(KEY_DATE,scheduleDate).commit()) {
             Toast.makeText(this,"Не удалось сохранить расписание",Toast.LENGTH_LONG).show(); return;
         }
         AppWidgetManager manager=AppWidgetManager.getInstance(this);
         int[] ids=manager.getAppWidgetIds(new ComponentName(this,ScheduleWidgetProvider.class));
         for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager,id));
-        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+        if(!prefs.getBoolean(KEY_NOTIFICATIONS,true)) { ScheduleWidgetProvider.scheduleNotifications(this,"",null); }
+        else if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},REQUEST_POST_NOTIFICATIONS);
         } else {
             ScheduleWidgetProvider.scheduleNotifications(this,value,scheduleDate);
@@ -796,7 +1033,7 @@ public class MainActivity extends Activity {
         if(requestCode==REQUEST_POST_NOTIFICATIONS) {
             if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) {
                 android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
-                ScheduleWidgetProvider.scheduleNotifications(this,prefs.getString(KEY,""),prefs.getString(KEY_DATE,null));
+                if(prefs.getBoolean(KEY_NOTIFICATIONS,true)) ScheduleWidgetProvider.scheduleNotifications(this,prefs.getString(KEY,""),prefs.getString(KEY_DATE,null));
                 Toast.makeText(this,"Напоминания за 5 минут включены",Toast.LENGTH_SHORT).show();
             } else {
                 Toast.makeText(this,"Без разрешения Android уведомления показываться не будут",Toast.LENGTH_LONG).show();
