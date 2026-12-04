@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Build;
 import android.content.pm.PackageManager;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
