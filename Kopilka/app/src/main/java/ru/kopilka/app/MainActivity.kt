@@ -58,7 +58,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            setFillViewport(true)
             setBackgroundColor(Color.rgb(245, 242, 255))
             clipToPadding = false
         }
