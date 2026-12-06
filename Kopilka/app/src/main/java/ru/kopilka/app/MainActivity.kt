@@ -96,8 +96,18 @@ class MainActivity : Activity() {
                 goals.clear()
             }
         }
-        if (goals.isEmpty()) {
-            goals.add(SavingsGoal(1L, "Турник", 2500))
+        if (raw == null) {
+            val oldPrefs = getSharedPreferences("kopilka-data", MODE_PRIVATE)
+            val oldBalance = oldPrefs.getInt("balance", 0).coerceAtLeast(0)
+            val first = SavingsGoal(
+                1L,
+                oldPrefs.getString("goalName", "Турник") ?: "Турник",
+                oldPrefs.getInt("goalAmount", 2500).coerceAtLeast(1)
+            )
+            if (oldBalance > 0) {
+                first.entries.add(MoneyEntry(System.nanoTime(), oldBalance, "Перенос из прежней копилки", System.currentTimeMillis()))
+            }
+            goals.add(first)
             goals.add(SavingsGoal(2L, "Уходовые средства", 3000))
             goals.add(SavingsGoal(3L, "Наушники", 3500))
             saveGoals()
