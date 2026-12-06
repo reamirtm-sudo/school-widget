@@ -412,30 +412,28 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
 
-    private fun progressTrack(percent: Int): View =
-        View(this).apply {
+    private fun progressTrack(percent: Int): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipToOutline = true
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
                 setColor(Color.rgb(229, 224, 245))
             }
-            val fill = View(this@MainActivity).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.rgb(161, 143, 235), Color.rgb(105, 83, 198))
-                ).apply { cornerRadius = dp(20).toFloat() }
-            }
-            val container = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(fill, LinearLayout.LayoutParams(0, -1, percent.coerceAtLeast(1).toFloat()))
-                if (percent < 100) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, (100 - percent).coerceAtLeast(1).toFloat()))
-                clipToOutline = true
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(20).toFloat()
-                    setColor(Color.TRANSPARENT)
+            if (percent > 0) {
+                val fill = View(this@MainActivity).apply {
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(Color.rgb(161, 143, 235), Color.rgb(105, 83, 198))
+                    ).apply { cornerRadius = dp(20).toFloat() }
                 }
+                addView(fill, LinearLayout.LayoutParams(0, -1, percent.toFloat()))
             }
-            container
+            if (percent < 100) {
+                addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, (100 - percent).toFloat()))
+            }
         }
+    }
 
     private fun horizontal() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
