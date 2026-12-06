@@ -1,614 +1,259 @@
 package ru.schoolwidget;
 
 import android.app.Activity;
-import android.appwidget.AppWidgetManager;
-import android.content.ComponentName;
-import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.Matrix;
 import android.graphics.Typeface;
-import android.graphics.Rect;
-import androidx.exifinterface.media.ExifInterface;
-import android.net.Uri;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.widget.Button;
-import android.widget.EditText;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import com.googlecode.tesseract.android.TessBaseAPI;
-import com.googlecode.tesseract.android.ResultIterator;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final String PREFS="schedule_prefs", KEY="schedule", KEY_DATE="schedule_date";
-    private static final String[] START={"","08:00","08:50","09:45","10:40","11:35","12:25"};
-    private static final String[] END={"","08:40","09:30","10:25","11:20","12:15","13:05"};
-    private static final String[] MON_START={"","08:35","09:25","10:15","11:05","11:55","12:40","13:30","14:25","15:20","16:05","16:50","17:35"};
-    private static final String[] MON_END={"","09:15","10:05","10:55","11:45","12:35","13:20","14:10","15:05","16:00","16:45","17:30","18:15"};
-    private EditText editor;
-    private TextView ocrResult, ocrStatus;
-    private String scheduleDate;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
-
-    private static class Word {
-        String text; Rect box;
-        Word(String t, Rect b){text=t;box=b;}
-        float x(){return box.centerX();}
-        float y(){return box.centerY();}
-    }
-    private static class OLine {
-        List<Word> words=new ArrayList<>(); float y;
-        String text(){StringBuilder s=new StringBuilder(); for(Word w:words){if(s.length()>0)s.append(' ');s.append(w.text);}return s.toString();}
-    }
+    private final int bg = Color.rgb(248,247,252);
+    private final int ink = Color.rgb(39,36,52);
+    private final int muted = Color.rgb(132,126,148);
+    private final int purple = Color.rgb(145,119,205);
+    private final int pale = Color.rgb(239,233,250);
+    private LinearLayout root, content, nav;
+    private String page = "Главная";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        scheduleDate=getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY_DATE,null);
-        buildScreen(); handleIncoming(getIntent());
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(Color.WHITE);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        buildShell();
+        showPage("Главная");
     }
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent); setIntent(intent); handleIncoming(intent);
+
+    private void buildShell() {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg);
+        setContentView(root);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(18), dp(20), dp(26));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1,0,1));
+
+        nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        nav.setBackgroundColor(Color.WHITE);
+        nav.setPadding(dp(5),dp(9),dp(5),dp(10));
+        root.addView(nav,new LinearLayout.LayoutParams(-1,dp(66)));
+        addNavItem("⌂","Главная");
+        addNavItem("▦","Расписание");
+        addNavItem("★","Оценки");
+        addNavItem("✓","Задания");
+        addNavItem("◷","Ещё");
     }
-    private void buildScreen() {
-        getWindow().getDecorView().setBackgroundColor(Color.rgb(245,246,248));
-        ScrollView scroll=new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
-        LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20),dp(24),dp(20),dp(20)); scroll.addView(page);
-        TextView title=new TextView(this); title.setText("Расписание уроков — 9А");
-        title.setTextSize(25); title.setTextColor(Color.rgb(30,30,30)); title.setTypeface(null,Typeface.BOLD); page.addView(title);
-        TextView help=new TextView(this);
-        help.setText("Отправь фото из школьного чата через «Поделиться» → «Расписание 9А». Проверь дату, предметы, время и кабинеты: время подставляется по известным звонкам первой смены, а вторую смену нужно исправить вручную. Новое фото заменит предыдущее дневное расписание, старые уроки не будут переноситься на следующую неделю.");
-        help.setTextSize(15); help.setTextColor(Color.DKGRAY); help.setPadding(0,dp(12),0,dp(12)); page.addView(help);
-        ocrStatus=new TextView(this); ocrStatus.setText("Ожидаю фотографию расписания…");
-        ocrStatus.setTextColor(Color.rgb(190,95,20)); page.addView(ocrStatus);
-        ocrResult=new TextView(this); ocrResult.setText("Распознанные уроки появятся здесь.");
-        ocrResult.setTextSize(14); ocrResult.setTextColor(Color.DKGRAY);
-        ocrResult.setPadding(dp(12),dp(12),dp(12),dp(12)); ocrResult.setBackgroundColor(Color.WHITE);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2); rp.topMargin=dp(8); page.addView(ocrResult,rp);
-        TextView editTitle=new TextView(this); editTitle.setText("Проверь расписание перед сохранением");
-        editTitle.setTextSize(18); editTitle.setTextColor(Color.BLACK); editTitle.setTypeface(null,Typeface.BOLD);
-        editTitle.setPadding(0,dp(20),0,dp(6)); page.addView(editTitle);
-        TextView format=new TextView(this); format.setText("Формат: День|Начало|Конец|Предмет|Кабинет");
-        format.setTextSize(13); format.setTextColor(Color.DKGRAY); page.addView(format);
-        editor=new EditText(this); editor.setGravity(Gravity.TOP|Gravity.START); editor.setMinLines(8);
-        editor.setTextSize(14); editor.setPadding(dp(12),dp(12),dp(12),dp(12)); editor.setBackgroundColor(Color.WHITE);
-        editor.setText(getSharedPreferences(PREFS,MODE_PRIVATE).getString(KEY,""));
-        LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,-2); ep.topMargin=dp(8); page.addView(editor,ep);
-        Button save=new Button(this); save.setText("Сохранить расписание"); page.addView(save);
-        save.setOnClickListener(v -> saveSchedule());
-        setContentView(scroll);
+
+    private void addNavItem(String glyph,String label) {
+        LinearLayout item=new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        TextView icon=text(glyph,22,page.equals(label)?purple:muted,true);
+        TextView name=text(label,10,page.equals(label)?purple:muted,page.equals(label));
+        item.addView(icon);
+        item.addView(name);
+        item.setOnClickListener(v->showPage(label.equals("Ещё")?"Статистика":label));
+        nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));
     }
-    private void handleIncoming(Intent intent) {
-        if(intent==null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
-        Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if(uri==null && intent.getClipData()!=null && intent.getClipData().getItemCount()>0) {
-            uri=intent.getClipData().getItemAt(0).getUri();
-        }
-        if(uri==null) { ocrStatus.setText("Не удалось получить фото. Отправь его ещё раз."); return; }
-        final Uri imageUri=uri;
-        ocrStatus.setText("Подготавливаю фото и запускаю распознавание…");
-        worker.execute(() -> {
-            Bitmap bitmap=null;
-            try {
-                bitmap=loadBitmap(imageUri);
-                TessBaseAPI tess=new TessBaseAPI();
-                File dataDir=new File(getFilesDir(),"tesseract");
-                File tessdata=new File(dataDir,"tessdata");
-                if(!tessdata.exists() && !tessdata.mkdirs()) throw new Exception("Не удалось подготовить OCR");
-                copyAsset("tessdata/rus.traineddata",new File(tessdata,"rus.traineddata"));
 
-                String all;
-                String day;
-                String dateIso;
-                List<String> selected;
-                boolean ready=false;
-                try {
-                    if(!tess.init(dataDir.getAbsolutePath(),"rus")) throw new Exception("Не удалось запустить русскую OCR-модель");
-                    ready=true;
-                    tess.setImage(bitmap);
-                    all=tess.getUTF8Text();
-                    day=detectDay(all);
-                    dateIso=detectScheduleDate(all,day);
-                    String dateDay=dayForDate(dateIso);
-                    if(dateDay!=null) day=dateDay;
-                    selected=extract9A(bitmap,readWords(tess),dataDir,day);
-                } finally {
-                    if(ready) tess.end();
-                }
+    private void showPage(String selected) {
+        page=selected;
+        content.removeAllViews();
+        nav.removeAllViews();
+        addNavItem("⌂","Главная"); addNavItem("▦","Расписание");
+        addNavItem("★","Оценки"); addNavItem("✓","Задания"); addNavItem("◷","Ещё");
+        if ("Главная".equals(selected)) home();
+        else if ("Расписание".equals(selected)) timetable();
+        else if ("Оценки".equals(selected)) grades();
+        else if ("Задания".equals(selected)) tasks();
+        else statistics();
+    }
 
-                // A sparse-text pass can recover short class headers hidden by table borders.
-                if(selected.isEmpty()) {
-                    TessBaseAPI sparse=new TessBaseAPI();
-                    boolean sparseReady=false;
-                    try {
-                        if(sparse.init(dataDir.getAbsolutePath(),"rus")) {
-                            sparseReady=true;
-                            sparse.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
-                            sparse.setImage(bitmap);
-                            String sparseText=sparse.getUTF8Text();
-                            String sparseDay=day==null?detectDay(sparseText):day;
-                            if(dateIso==null) {
-                                dateIso=detectScheduleDate(sparseText,sparseDay);
-                                String dateDay=dayForDate(dateIso);
-                                if(dateDay!=null) sparseDay=dateDay;
-                            }
-                            List<String> alternate=extract9A(bitmap,readWords(sparse),dataDir,sparseDay);
-                            if(!alternate.isEmpty()) selected=alternate;
-                            if((all==null || all.trim().isEmpty()) && sparseText!=null) all=sparseText;
-                        }
-                    } finally {
-                        if(sparseReady) sparse.end();
-                    }
-                }
+    private void home() {
+        String date=new SimpleDateFormat("EEEE, d MMMM",new Locale("ru")).format(new Date());
+        addText("SCHOOLY",12,purple,true,0,0);
+        addText("Привет! 👋",29,ink,true,0,2);
+        addText(cap(date),13,muted,false,0,2);
+        LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView chip=text("9А  ·  Ульяновская область",12,purple,true);
+        chip.setPadding(dp(12),dp(8),dp(12),dp(8)); chip.setBackground(round(pale,30));
+        row.addView(chip); content.addView(row,params(0,dp(42),dp(0),dp(18),0,0));
 
-                final String finalText=all;
-                final List<String> finalSelection=selected;
-                final String finalDate=dateIso;
-                runOnUiThread(() -> showResult(finalText,finalSelection,finalDate));
-            } catch(Exception e) {
-                runOnUiThread(() -> ocrStatus.setText(getString(R.string.ocr_error,e.getMessage())));
-            } finally {
-                if(bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
+        section("Следующий урок","ВТОРНИК · ДЕМО-ДАННЫЕ");
+        LinearLayout next=card(purple);
+        addTextTo(next,"08:50 – 09:30",13,Color.WHITE,true);
+        addTextTo(next,"Алгебра",25,Color.WHITE,true);
+        addTextTo(next,"Кабинет 214  ·  Учитель не указан",12,Color.rgb(242,237,250),false);
+        TextView more=text("Открыть расписание  →",12,Color.WHITE,true);
+        more.setPadding(0,dp(15),0,0); next.addView(more);
+        content.addView(next,params(-1,-2,0,dp(18),0,0));
+
+        section("На сегодня","2 задания");
+        addTaskCard("Русский язык","Упражнение 126","Сегодня");
+        addTaskCard("История","Подготовить краткий конспект","Завтра");
+
+        section("Последние оценки","ДЕМО-ДАННЫЕ");
+        LinearLayout gradesRow=new LinearLayout(this);
+        gradesRow.setOrientation(LinearLayout.HORIZONTAL);
+        gradeTile(gradesRow,"5","Алгебра"); gradeTile(gradesRow,"4","Русский"); gradeTile(gradesRow,"5","История");
+        content.addView(gradesRow,params(-1,dp(94),0,dp(18),0,0));
+        note("Это демонстрационный экран. Настоящие оценки и расписание появятся только после официального подключения источника данных.");
+    }
+
+    private void timetable() {
+        header("Расписание","План уроков на неделю");
+        String[] days={"Понедельник","Вторник","Среда","Четверг","Пятница"};
+        String[][] subjects={{"Алгебра","Русский язык","История"},{"Алгебра","Геометрия","Английский язык","Биология"},{"Физика","Литература","География"},{"Русский язык","Алгебра","Химия"},{"История","Физкультура","Английский язык"}};
+        String[] times={"08:00 – 08:40","08:50 – 09:30","09:45 – 10:25","10:40 – 11:20","11:35 – 12:15"};
+        for(int d=0;d<days.length;d++) {
+            section(days[d],d==1?"СЕГОДНЯ · ПРИМЕР":"ПРИМЕР");
+            LinearLayout box=card(Color.WHITE);
+            for(int i=0;i<subjects[d].length;i++) {
+                if(i>0) line(box);
+                LinearLayout r=new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
+                TextView n=text(String.valueOf(i+1),13,purple,true); n.setGravity(Gravity.CENTER);
+                n.setBackground(round(pale,12)); r.addView(n,new LinearLayout.LayoutParams(dp(34),dp(34)));
+                LinearLayout labels=new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL); labels.setPadding(dp(12),0,0,0);
+                labels.addView(text(subjects[d][i],15,ink,true));
+                labels.addView(text(times[i%times.length]+"  ·  каб. —",11,muted,false));
+                r.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+                box.addView(r,params(-1,dp(52),0,0,0,0));
             }
-        });
+            content.addView(box,params(-1,-2,0,dp(14),0,0));
+        }
+        note("Расписание приведено для демонстрации и не соответствует реальному расписанию школы.");
     }
 
-    private Bitmap loadBitmap(Uri uri) throws Exception {
-        BitmapFactory.Options bounds=new BitmapFactory.Options();
-        bounds.inJustDecodeBounds=true;
-        try(InputStream in=getContentResolver().openInputStream(uri)) {
-            if(in==null) throw new Exception("Не удалось открыть фото");
-            BitmapFactory.decodeStream(in,null,bounds);
+    private void grades() {
+        header("Оценки","Успеваемость по предметам");
+        LinearLayout summary=card(purple);
+        addTextTo(summary,"СРЕДНИЙ БАЛЛ · ДЕМО",11,Color.rgb(241,235,250),true);
+        addTextTo(summary,"4,6",34,Color.WHITE,true);
+        addTextTo(summary,"Пример расчёта на вымышленных оценках",12,Color.WHITE,false);
+        content.addView(summary,params(-1,-2,0,dp(18),0,0));
+        String[][] data={{"Алгебра","5, 5, 4","4,7"},{"Русский язык","4, 5, 4","4,3"},{"История","5, 5","5,0"},{"Биология","4, 5","4,5"},{"Английский язык","5, 4, 5","4,7"},{"Физика","4, 4, 5","4,3"}};
+        for(String[] item:data) {
+            LinearLayout box=card(Color.WHITE); box.setOrientation(LinearLayout.HORIZONTAL); box.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout left=new LinearLayout(this); left.setOrientation(LinearLayout.VERTICAL);
+            left.addView(text(item[0],15,ink,true)); left.addView(text("Оценки: "+item[1],11,muted,false));
+            box.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+            TextView avg=text(item[2],17,purple,true); box.addView(avg);
+            content.addView(box,params(-1,dp(67),0,dp(9),0,0));
         }
-        if(bounds.outWidth<=0 || bounds.outHeight<=0) throw new Exception("Файл не является изображением");
-        int sample=1;
-        while(Math.max(bounds.outWidth,bounds.outHeight)/sample>2600) sample*=2;
-        BitmapFactory.Options options=new BitmapFactory.Options();
-        options.inSampleSize=sample;
-        Bitmap bitmap;
-        try(InputStream in=getContentResolver().openInputStream(uri)) {
-            if(in==null) throw new Exception("Не удалось открыть фото");
-            bitmap=BitmapFactory.decodeStream(in,null,options);
-        }
-        if(bitmap==null) throw new Exception("Не удалось декодировать фото");
-
-        int orientation=ExifInterface.ORIENTATION_NORMAL;
-        try(InputStream in=getContentResolver().openInputStream(uri)) {
-            if(in!=null) orientation=new ExifInterface(in).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);
-        }
-        Matrix matrix=new Matrix();
-        if(orientation==ExifInterface.ORIENTATION_ROTATE_90) matrix.postRotate(90f);
-        else if(orientation==ExifInterface.ORIENTATION_ROTATE_180) matrix.postRotate(180f);
-        else if(orientation==ExifInterface.ORIENTATION_ROTATE_270) matrix.postRotate(270f);
-        if(matrix.isIdentity()) return bitmap;
-        Bitmap rotated=Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),matrix,true);
-        if(rotated!=bitmap) bitmap.recycle();
-        return rotated;
+        note("Все оценки на этом экране вымышлены. Не используй их как реальные школьные результаты.");
     }
 
-    private List<Word> readWords(TessBaseAPI tess) {
-        List<Word> words=new ArrayList<>();
-        ResultIterator it=tess.getResultIterator();
-        if(it==null) return words;
-        try {
-            it.begin();
-            do {
-                String word=it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD);
-                Rect box=it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD);
-                if(word!=null && box!=null) words.add(new Word(word.trim(),new Rect(box)));
-            } while(it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD));
-        } finally {
-            it.delete();
-        }
-        return words;
+    private void tasks() {
+        header("Задания","Домашняя работа и дедлайны");
+        section("Сегодня","1 задание");
+        addTaskCard("Русский язык","Упражнение 126","Сегодня · до 20:00");
+        section("Завтра","1 задание");
+        addTaskCard("История","Подготовить краткий конспект","Завтра");
+        section("На неделе","1 задание");
+        addTaskCard("Биология","Повторить параграф 18","Пятница");
+        note("Пока это примеры. В следующих версиях добавим отметку выполнения, фильтры и напоминания.");
     }
 
-    private void copyAsset(String name,File target) throws Exception {
-        try(InputStream in=getAssets().open(name)) {
-            int assetSize=in.available();
-            if(target.exists() && target.length()==assetSize) return;
-            File parent=target.getParentFile();
-            if(parent!=null && !parent.exists() && !parent.mkdirs()) throw new Exception("Не удалось создать папку OCR");
-            try(FileOutputStream out=new FileOutputStream(target)) {
-                byte[] buf=new byte[8192]; int n;
-                while((n=in.read(buf))>0) out.write(buf,0,n);
-                out.flush();
-            }
-            if(target.length()!=assetSize) throw new Exception("Русская OCR-модель скопировалась не полностью");
-        }
-    }
-    private void showResult(String all,List<String> selected,String dateIso) {
-        scheduleDate=dateIso;
-        if(selected.isEmpty()) {
-            ocrStatus.setText("Не удалось надёжно найти столбец 9А. Ничего не сохранено.");
-            ocrResult.setText(all==null || all.trim().isEmpty() ? "На фото не найден текст." : all);
-        } else {
-            boolean needsCorrection=false;
-            for(String row:selected) {
-                String[] p=row.split("\\|",-1);
-                if(p.length!=5 || "?".equals(p[0]) || p[1].trim().isEmpty() || p[2].trim().isEmpty()) {
-                    needsCorrection=true; break;
-                }
-            }
-            String dateLabel=formatDateForUi(dateIso);
-            ocrStatus.setText(needsCorrection
-                    ? "Найден столбец 9А · "+dateLabel+". Исправь день и пустое время, затем сохрани."
-                    : "Найден столбец 9А · "+dateLabel+". Сверь время со своей сменой и проверь предметы.");
-            ocrResult.setText(getString(R.string.ocr_result_format,getString(R.string.ocr_recognized_title),String.join("\n",selected)));
-            editor.setText(String.join("\n",selected));
-        }
+    private void statistics() {
+        header("Статистика","Обзор учебной недели");
+        LinearLayout box=card(Color.WHITE);
+        statRow(box,"Средний балл","4,6","пример");
+        line(box); statRow(box,"Оценок за неделю","12","пример");
+        line(box); statRow(box,"Заданий на сегодня","2","пример");
+        line(box); statRow(box,"Выполнено заданий","8 из 10","пример");
+        content.addView(box,params(-1,-2,0,dp(18),0,0));
+        section("Быстрый доступ","РАЗДЕЛЫ");
+        addAction("Расписание уроков","Смотреть учебную неделю","▦","Расписание");
+        addAction("Мои оценки","Посмотреть оценки по предметам","★","Оценки");
+        addAction("Домашние задания","Проверить сроки выполнения","✓","Задания");
+        note("Цифры демонстрационные. Синхронизация с электронным журналом ещё не подключена.");
     }
 
-    private String detectScheduleDate(String text,String day) {
-        Calendar today=Calendar.getInstance();
-        today.set(Calendar.HOUR_OF_DAY,0);
-        today.set(Calendar.MINUTE,0);
-        today.set(Calendar.SECOND,0);
-        today.set(Calendar.MILLISECOND,0);
-        String[] months={"января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"};
-        if(text!=null) {
-            Matcher matcher=Pattern.compile("(?iu)\\b(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\\b").matcher(text.toLowerCase(new Locale("ru")));
-            if(matcher.find()) {
-                int dateDay=Integer.parseInt(matcher.group(1));
-                int month=-1;
-                for(int i=0;i<months.length;i++) if(months[i].equals(matcher.group(2))) {month=i;break;}
-                if(month>=0) {
-                    Calendar candidate=(Calendar)today.clone();
-                    candidate.set(Calendar.DAY_OF_MONTH,1);
-                    candidate.set(Calendar.MONTH,month);
-                    candidate.set(Calendar.DAY_OF_MONTH,dateDay);
-                    if(candidate.get(Calendar.MONTH)==month && candidate.get(Calendar.DAY_OF_MONTH)==dateDay) {
-                        if(day!=null && !day.equals(dayName(candidate))) {
-                            candidate.add(Calendar.YEAR,1);
-                            if(!day.equals(dayName(candidate))) return null;
-                        } else if(day==null && candidate.before(today)) {
-                            candidate.add(Calendar.YEAR,1);
-                        }
-                        return isoDate(candidate);
-                    }
-                }
-            }
-        }
-        if(day==null) return null;
-        Calendar candidate=(Calendar)today.clone();
-        for(int i=0;i<=7;i++) {
-            if(day.equals(dayName(candidate))) return isoDate(candidate);
-            candidate.add(Calendar.DAY_OF_YEAR,1);
-        }
-        return null;
+    private void header(String title,String subtitle) {
+        addText("SCHOOLY",12,purple,true,0,0);
+        addText(title,29,ink,true,0,2);
+        addText(subtitle,13,muted,false,0,4);
     }
-
-    private String isoDate(Calendar date) {
-        return String.format(Locale.US,"%04d-%02d-%02d",
-                date.get(Calendar.YEAR),date.get(Calendar.MONTH)+1,date.get(Calendar.DAY_OF_MONTH));
+    private void section(String title,String right) {
+        LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView a=text(title,18,ink,true); row.addView(a,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(text(right,10,muted,true));
+        content.addView(row,params(-1,dp(30),0,dp(9),0,dp(7)));
     }
-
-    private String dayName(Calendar date) {
-        String[] days={"Вс","Пн","Вт","Ср","Чт","Пт","Сб"};
-        return days[date.get(Calendar.DAY_OF_WEEK)-1];
+    private void addTaskCard(String subject,String task,String due) {
+        LinearLayout b=card(Color.WHITE); b.setOrientation(LinearLayout.HORIZONTAL); b.setGravity(Gravity.CENTER_VERTICAL);
+        TextView check=text("○",22,purple,true); b.addView(check,new LinearLayout.LayoutParams(dp(34),-2));
+        LinearLayout labels=new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(subject,14,ink,true)); labels.addView(text(task,12,muted,false));
+        b.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        TextView date=text(due,10,purple,true); b.addView(date);
+        content.addView(b,params(-1,dp(68),0,dp(8),0,0));
     }
-
-    private String dayForDate(String iso) {
-        if(iso==null || !iso.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
-        try {
-            String[] p=iso.split("-");
-            Calendar date=Calendar.getInstance();
-            date.clear();
-            date.set(Integer.parseInt(p[0]),Integer.parseInt(p[1])-1,Integer.parseInt(p[2]));
-            if(date.get(Calendar.MONTH)!=Integer.parseInt(p[1])-1 || date.get(Calendar.DAY_OF_MONTH)!=Integer.parseInt(p[2])) return null;
-            return dayName(date);
-        } catch(Exception ignored) { return null; }
+    private void gradeTile(LinearLayout row,String grade,String subject) {
+        LinearLayout b=card(Color.WHITE); b.setGravity(Gravity.CENTER); b.setOrientation(LinearLayout.VERTICAL);
+        b.addView(text(grade,23,purple,true)); b.addView(text(subject,10,muted,false));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1); p.setMargins(0,0,dp(8),0); row.addView(b,p);
     }
-
-    private String formatDateForUi(String iso) {
-        if(iso==null) return "дата не определена";
-        try {
-            String[] p=iso.split("-");
-            return String.format(Locale.US,"%02d.%02d.%04d",
-                    Integer.parseInt(p[2]),Integer.parseInt(p[1]),Integer.parseInt(p[0]));
-        } catch(Exception ignored) { return iso; }
+    private void addAction(String title,String sub,String icon,String target) {
+        LinearLayout b=card(Color.WHITE); b.setGravity(Gravity.CENTER_VERTICAL); b.setOrientation(LinearLayout.HORIZONTAL);
+        TextView ic=text(icon,20,purple,true); ic.setGravity(Gravity.CENTER); ic.setBackground(round(pale,14));
+        b.addView(ic,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout labels=new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL); labels.setPadding(dp(12),0,0,0);
+        labels.addView(text(title,14,ink,true)); labels.addView(text(sub,11,muted,false));
+        b.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        b.addView(text("›",24,muted,false));
+        b.setOnClickListener(v->showPage(target));
+        content.addView(b,params(-1,dp(68),0,dp(8),0,0));
     }
-
-    private List<OLine> makeLines(List<Word> words) {
-        Collections.sort(words,Comparator.comparingDouble(Word::y).thenComparingDouble(Word::x));
-        List<OLine> lines=new ArrayList<>();
-        for(Word w:words){
-            OLine found=null;
-            for(int i=lines.size()-1;i>=0;i--){
-                OLine l=lines.get(i);
-                if(Math.abs(l.y-w.y())<Math.max(12,w.box.height()*0.55f)){found=l;break;}
-                if(w.y()-l.y>35) break;
-            }
-            if(found==null){found=new OLine();found.y=w.y();lines.add(found);}
-            found.words.add(w); found.y=(float)found.words.stream().mapToDouble(Word::y).average().orElse(found.y);
-        }
-        for(OLine l:lines) Collections.sort(l.words,Comparator.comparingDouble(Word::x));
-        Collections.sort(lines,Comparator.comparingDouble(l->l.y));
-        return lines;
+    private void statRow(LinearLayout box,String label,String value,String tag) {
+        LinearLayout r=new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(text(label,14,ink,false),new LinearLayout.LayoutParams(0,-2,1));
+        r.addView(text(value,16,purple,true)); box.addView(r,params(-1,dp(53),0,0,0,0));
     }
-    private String norm(String s){return s.toUpperCase(new Locale("ru")).replace('А','A').replace('Б','B').replace('В','B').replace('Г','G').replaceAll("[^0-9A-ZА-Я]","");}
-    private boolean isNineToken(String value){return "9".equals(value) || "З".equals(value);}
-    private String detectDay(String text) {
-        if(text==null) return null;
-        String s=text.toLowerCase(new Locale("ru"));
-        if(s.contains("понедельник")) return "Пн";
-        if(s.contains("вторник")) return "Вт";
-        if(s.contains("среда") || s.contains("среду")) return "Ср";
-        if(s.contains("четверг")) return "Чт";
-        if(s.contains("пятница") || s.contains("пятницу")) return "Пт";
-        if(s.contains("суббота") || s.contains("субботу")) return "Сб";
-        if(s.contains("воскресенье")) return "Вс";
-        return null;
+    private void note(String message) {
+        TextView t=text(message,11,muted,false); t.setPadding(dp(12),dp(12),dp(12),dp(12));
+        t.setBackground(round(pale,14)); content.addView(t,params(-1,-2,0,dp(16),0,0));
     }
-
-    private boolean darkPixel(Bitmap bitmap,int x,int y) {
-        int color=bitmap.getPixel(x,y);
-        int gray=(Color.red(color)*299+Color.green(color)*587+Color.blue(color)*114)/1000;
-        return gray<105;
+    private LinearLayout card(int color) {
+        LinearLayout b=new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL);
+        b.setPadding(dp(16),dp(15),dp(16),dp(15)); b.setBackground(round(color,20)); return b;
     }
-
-    private int findVerticalGridLine(Bitmap bitmap,int center,int direction,int top,int height) {
-        int threshold=(int)(height*0.50f);
-        int limit=Math.min(170, direction<0 ? center-2 : bitmap.getWidth()-center-3);
-        for(int distance=1;distance<=limit;distance++) {
-            int x=center+direction*distance;
-            int count=0;
-            for(int y=top;y<Math.min(bitmap.getHeight(),top+height);y++) {
-                if(darkPixel(bitmap,x,y)) count++;
-            }
-            if(count>=threshold) return x;
-        }
-        return -1;
+    private void addTextTo(LinearLayout box,String s,int size,int color,boolean bold) {
+        box.addView(text(s,size,color,bold),params(-1,-2,0,dp(3),0,0));
     }
-
-    private List<Integer> findHorizontalGridLines(Bitmap bitmap,int left,int right,int top,int maxHeight) {
-        List<Integer> lines=new ArrayList<>();
-        int threshold=(int)((right-left-4)*0.52f);
-        boolean inRun=false;
-        int runStart=0,runEnd=0;
-        int bottom=Math.min(bitmap.getHeight()-1,top+maxHeight);
-        for(int y=top;y<=bottom;y++) {
-            int count=0;
-            for(int x=left+2;x<right-2;x++) if(darkPixel(bitmap,x,y)) count++;
-            if(count>=threshold) {
-                if(!inRun) runStart=y;
-                runEnd=y;
-                inRun=true;
-            } else if(inRun) {
-                lines.add((runStart+runEnd)/2);
-                inRun=false;
-            }
-        }
-        if(inRun) lines.add((runStart+runEnd)/2);
-        return lines;
+    private void addText(String s,int size,int color,boolean bold,int top,int bottom) {
+        content.addView(text(s,size,color,bold),params(-1,-2,0,dp(top),0,dp(bottom)));
     }
-
-    private String normaliseSubject(String raw) {
-        String s=raw.toLowerCase(new Locale("ru")).replaceAll("[^\\p{L}]","");
-        if(s.isEmpty()) return null;
-        if(s.contains("англ") || s.contains("англяз") || s.contains("анвряз")) return "Английский язык";
-        if(s.contains("географ")) return "География";
-        if(s.contains("литерат") || s.contains("тамерат")) return "Литература";
-        if(s.contains("биолог")) return "Биология";
-        if(s.contains("алгебр")) return "Алгебра";
-        if(s.contains("физкульт")) return "Физкультура";
-        if(s.contains("физик")) return "Физика";
-        if(s.contains("технолог")) return "Технология";
-        if(s.contains("истори")) return "История";
-        if(s.contains("русск")) return "Русский язык";
-        if(s.contains("хими")) return "Химия";
-        if(s.contains("черчен")) return "Черчение";
-        if(s.contains("математ")) return "Математика";
-        if(s.contains("геометр")) return "Геометрия";
-        if(s.equals("изо")) return "ИЗО";
-        if(s.contains("сочинен")) return "Сочинение";
-        String cleaned=raw.replaceAll("\\d{1,2}(?:/\\d{1,2})?$","").trim();
-        cleaned=cleaned.replaceAll("[^\\p{L} .-]","").replaceAll("\\s+"," ").trim();
-        if(cleaned.replaceAll("[^\\p{L}]","").length()<2) return null;
-        return cleaned.substring(0,1).toUpperCase(new Locale("ru"))+cleaned.substring(1);
+    private TextView text(String s,int size,int color,boolean bold) {
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;
     }
-
-    private List<String> extract9A(Bitmap bitmap,List<Word> words,File dataDir,String day) throws Exception {
-        if(day==null) day="?"; // День можно указать вручную после распознавания
-        List<OLine> lines=makeLines(words);
-        OLine header=null;
-        Word target=null;
-        for(OLine line:lines) {
-            for(int i=0;i<line.words.size();i++) {
-                Word w=line.words.get(i);
-                String n=norm(w.text);
-                if(n.equals("9A")) {
-                    header=line; target=w; break;
-                }
-                if(isNineToken(n) && i+1<line.words.size() && norm(line.words.get(i+1).text).equals("A")) {
-                    Word next=line.words.get(i+1);
-                    Rect combined=new Rect(w.box);
-                    combined.union(next.box);
-                    header=line; target=new Word("9A",combined); break;
-                }
-            }
-            if(target!=null) break;
-        }
-        // OCR sometimes places the digit and Cyrillic/Latin letter on separate lines.
-        if(target==null) {
-            List<Word> allWords=new ArrayList<>();
-            for(OLine line:lines) allWords.addAll(line.words);
-            for(Word digit:allWords) {
-                if(!isNineToken(norm(digit.text))) continue;
-                Word nearest=null;
-                float best=Float.MAX_VALUE;
-                for(Word letter:allWords) {
-                    if(letter==digit || !norm(letter.text).equals("A")) continue;
-                    float dx=Math.abs(letter.x()-digit.x());
-                    float dy=Math.abs(letter.y()-digit.y());
-                    if(dy<=Math.max(45, digit.box.height()*2.5f) && dx<=Math.max(65, digit.box.width()*4f)) {
-                        float score=dy*1.5f+dx;
-                        if(score<best) { best=score; nearest=letter; }
-                    }
-                }
-                if(nearest!=null) {
-                    Rect combined=new Rect(digit.box);
-                    combined.union(nearest.box);
-                    target=new Word("9A",combined);
-                    for(OLine line:lines) if(line.words.contains(digit) || line.words.contains(nearest)) { header=line; break; }
-                    break;
-                }
-            }
-        }
-        // If OCR misses the 9A label, locate the neighboring 9B header and
-        // take the immediately preceding table column. This avoids mistaking 11A for 9A.
-        if(target==null) {
-            for(OLine line:lines) {
-                for(int i=0;i<line.words.size();i++) {
-                    Word label=line.words.get(i);
-                    String n=norm(label.text);
-                    Rect labelBox=new Rect(label.box);
-                    boolean is9B="9B".equals(n);
-                    if(!is9B && "9".equals(n) && i+1<line.words.size()
-                            && "B".equals(norm(line.words.get(i+1).text))) {
-                        labelBox.union(line.words.get(i+1).box);
-                        is9B=true;
-                    }
-                    if(!is9B) continue;
-
-                    int labelCenter=Math.round(labelBox.exactCenterX());
-                    int headerTop=Math.min(bitmap.getHeight()-2,labelBox.bottom+4);
-                    int headerScan=Math.min(260,bitmap.getHeight()-headerTop-1);
-                    if(headerScan<20) continue;
-
-                    int nineBLeft=findVerticalGridLine(bitmap,labelCenter,-1,headerTop,headerScan);
-                    int nineBRight=findVerticalGridLine(bitmap,labelCenter,1,headerTop,headerScan);
-                    if(nineBLeft<0 || nineBRight<0 || nineBRight-nineBLeft<45) continue;
-                    int nineALeft=findVerticalGridLine(bitmap,nineBLeft-2,-1,headerTop,headerScan);
-                    if(nineALeft<0 || nineBLeft-nineALeft<45) continue;
-
-                    Rect adjacent=new Rect(nineALeft,labelBox.top,nineBLeft,labelBox.bottom);
-                    target=new Word("9A",adjacent);
-                    header=line;
-                    break;
-                }
-                if(target!=null) break;
-            }
-        }
-        if(header==null || target==null) return Collections.emptyList();
-
-        int center=Math.round(target.x());
-        int scanTop=Math.min(bitmap.getHeight()-2,Math.round(target.box.bottom)+4);
-        int scanHeight=Math.min(260,bitmap.getHeight()-scanTop-1);
-        int left=findVerticalGridLine(bitmap,center,-1,scanTop,scanHeight);
-        int right=findVerticalGridLine(bitmap,center,1,scanTop,scanHeight);
-        if(left<0) left=center-43;
-        if(right<0) right=center+43;
-        if(right-left<45 || left<0 || right>bitmap.getWidth()) return Collections.emptyList();
-
-        List<Integer> borders=findHorizontalGridLines(bitmap,left,right,scanTop,300);
-        if(borders.size()<5) return Collections.emptyList();
-
-        TessBaseAPI cellOcr=new TessBaseAPI();
-        if(!cellOcr.init(dataDir.getAbsolutePath(),"rus")) return Collections.emptyList();
-        cellOcr.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_LINE);
-        List<String> output=new ArrayList<>();
-        try {
-            int rows=Math.min(8,borders.size()-1);
-            for(int i=0;i<rows;i++) {
-                int rowNumber=i+1;
-                String lessonStart=null, lessonEnd=null;
-                if("Пн".equals(day) && rowNumber<MON_START.length) {
-                    lessonStart=MON_START[rowNumber]; lessonEnd=MON_END[rowNumber];
-                } else if(!"Пн".equals(day) && rowNumber<START.length) {
-                    lessonStart=START[rowNumber]; lessonEnd=END[rowNumber];
-                }
-                int y1=borders.get(i), y2=borders.get(i+1);
-                int cropLeft=left+2, cropTop=y1+2;
-                int cropWidth=right-left-4, cropHeight=y2-y1-4;
-                if(cropWidth<20 || cropHeight<8) continue;
-                Bitmap crop=Bitmap.createBitmap(bitmap,cropLeft,cropTop,cropWidth,cropHeight);
-                Bitmap scaled=Bitmap.createScaledBitmap(crop,cropWidth*5,cropHeight*5,true);
-                crop.recycle();
-                cellOcr.setImage(scaled);
-                String recognized=cellOcr.getUTF8Text();
-                int confidence=cellOcr.meanConfidence();
-                scaled.recycle();
-                if(recognized==null || confidence<35) continue;
-                String raw=recognized.replaceAll("[|\\[\\](){},;_~!?]", " ").replaceAll("\\s+"," ").trim();
-                if(raw.isEmpty() || raw.matches("[-—–. ]+")) continue;
-
-                String compact=raw.replaceAll("\\s+","");
-                Matcher room=Pattern.compile("(\\d{1,2}(?:/\\d{1,2})?)$").matcher(compact);
-                String cabinet="-";
-                if(room.find()) {
-                    cabinet=room.group(1);
-                    raw=compact.substring(0,room.start());
-                }
-                String subject=normaliseSubject(raw);
-                if(subject==null) continue;
-                output.add(day+"|"+(lessonStart==null?"":lessonStart)+"|"+(lessonEnd==null?"":lessonEnd)+"|"+subject+"|"+cabinet);
-            }
-        } finally {
-            cellOcr.end();
-        }
-        return output;
+    private GradientDrawable round(int color,int radius) {
+        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
     }
-    private void saveSchedule() {
-        String value=editor.getText().toString().trim();
-        String error=ScheduleValidator.validate(value);
-        if(error!=null) { Toast.makeText(this,error,Toast.LENGTH_LONG).show(); return; }
-
-        String[] rows=value.split("\\r?\\n");
-        String scheduleDay=null;
-        for(String row:rows) {
-            if(row.trim().isEmpty()) continue;
-            String rowDay=ScheduleValidator.canonicalDay(row.split("\\|",-1)[0]);
-            if(scheduleDay==null) scheduleDay=rowDay;
-            else if(!scheduleDay.equals(rowDay)) {
-                Toast.makeText(this,"В одной фотографии должно быть расписание только на один день.",Toast.LENGTH_LONG).show();
-                return;
-            }
-        }
-
-        if(scheduleDate==null) scheduleDate=detectScheduleDate("",scheduleDay);
-        String expectedDay=dayForDate(scheduleDate);
-        if(scheduleDate==null || expectedDay==null) {
-            Toast.makeText(this,"Не удалось определить дату. Отправь фото с датой или днём недели ещё раз.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        if(scheduleDate.compareTo(isoDate(Calendar.getInstance()))<0) {
-            Toast.makeText(this,"Дата расписания уже прошла. Отправь актуальное фото.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        if(!expectedDay.equals(scheduleDay)) {
-            Toast.makeText(this,"День в строках не совпадает с датой "+formatDateForUi(scheduleDate)+". Исправь день.",Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        android.content.SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
-        if(!prefs.edit().putString(KEY,value).putString(KEY_DATE,scheduleDate).commit()) {
-            Toast.makeText(this,"Не удалось сохранить расписание",Toast.LENGTH_LONG).show(); return;
-        }
-        AppWidgetManager manager=AppWidgetManager.getInstance(this);
-        int[] ids=manager.getAppWidgetIds(new ComponentName(this,ScheduleWidgetProvider.class));
-        for(int id:ids) manager.updateAppWidget(id,ScheduleWidgetProvider.buildViews(this,manager));
-        Toast.makeText(this,"Расписание на "+formatDateForUi(scheduleDate)+" сохранено",Toast.LENGTH_SHORT).show();
+    private void line(LinearLayout box) {
+        View v=new View(this); v.setBackgroundColor(Color.rgb(241,239,245));
+        box.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));
     }
-    @Override protected void onDestroy() { worker.shutdown(); super.onDestroy(); }
-    private int dp(int value) { return (int)(value*getResources().getDisplayMetrics().density+0.5f); }
+    private LinearLayout.LayoutParams params(int w,int h,int l,int t,int r,int b) {
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(w,h); p.setMargins(l,t,r,b); return p;
+    }
+    private int dp(int v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
+    private String cap(String s) { return s.isEmpty()?s:s.substring(0,1).toUpperCase(new Locale("ru"))+s.substring(1); }
 }
